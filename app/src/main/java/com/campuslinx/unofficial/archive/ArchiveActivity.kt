@@ -268,9 +268,8 @@ private fun ArchiveApp(game:Mission,background:Boolean,motion:Boolean,haptic:Boo
                 }
             }
             val image=if(mode=="play") {
-                val snapshot=if(self!=0 && express) smoothing.sample(scene,now) else if(self==0 || racing) scene else scene.copy(players=scene.players.map {
-                    if(it.id==self) it.copy(yaw=inp.yaw) else it
-                })
+                val snapshot=if(self!=0 && net!=null)
+                    smoothing.sample(scene,net.samples.sample(),self,inp,now) else scene
                 if(racing && !dragging) {
                     val target=if(cam==3) PI.toFloat() else 0f
                     val delta=target-orbit

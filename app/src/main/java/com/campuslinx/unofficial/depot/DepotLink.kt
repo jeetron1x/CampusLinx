@@ -25,15 +25,16 @@ internal class DepotLink(code:String?=null,test:Boolean=false,relay:String=""):L
         val crew=List(4){Explorer(it,readBoolean(),f(),f(),f(),f(),f(),f(),f(),f(),f(),f(),f(),f(),readInt(),f(),readInt(),readInt())}
         TrainFrame(mode,rail,t,crew,f(),f(),f(),readBoolean(),f(),readInt(),readInt(),readInt(),readInt(),f(),readInt(),readInt(),readUTF().take(60),f())
     }
+    override fun timeOf(snapshot:TrainFrame)=snapshot.time
     fun smooth(yaw:Float,pitch:Float):TrainFrame? {
-        val b=frame ?: return null
-        val a=previous ?:return b
+        val pair=stream.sample() ?:return frame
+        val a=pair.a; val b=pair.b
         if(b.mode!=a.mode || b.time<=a.time)return b
-        val mix=((System.nanoTime()-received)/1e9f/(b.time-a.time)).coerceIn(0f,1f)
+        val mix=pair.ratio
         fun lerp(x:Float,y:Float)=x+(y-x)*mix
         return b.copy(mx=lerp(a.mx,b.mx),mz=lerp(a.mz,b.mz),crew=b.crew.map {
             val p=a.crew[it.id]
-            it.copy(x=lerp(p.x,it.x),z=lerp(p.z,it.z),yaw=if(it.id==me)yaw else it.yaw,pitch=if(it.id==me)pitch else it.pitch)
+            it.copy(x=lerp(p.x,it.x),z=lerp(p.z,it.z),yaw=if(it.id==me)yaw else com.campuslinx.unofficial.lobby.blendAngle(p.yaw,it.yaw,mix),pitch=if(it.id==me)pitch else lerp(p.pitch,it.pitch),stride=lerp(p.stride,it.stride))
         })
     }
 }

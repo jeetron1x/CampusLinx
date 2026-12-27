@@ -128,7 +128,7 @@ private class MatchOverlay(val activity:FutsalActivity,val renderer:PitchRendere
         if((screen==Screen.PLAY || screen==Screen.PAUSE && room!=null) && renderer.loaded) {
             if(shooting>=0) charge=min(1f,charge+dt*1.52f)
             if(guest) {
-                room?.input=pad;room?.state?.let { game=it }
+                room?.input=pad;room?.display()?.let { game=it }
             } else synchronized(game) { game.update(dt,pad,room?.input) }
             if(game.sound!=lastSound) {
                 lastSound=game.sound

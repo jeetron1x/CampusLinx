@@ -11,6 +11,31 @@ internal class FutsalRoom(val hosting:Boolean,private val code:String="",private
     @Volatile var error=""
     @Volatile var connected=false
     @Volatile var state:Match?=null
+    private val stream=GuestFrames<Match>()
+    fun display():Match? {
+        val pair=stream.sample() ?:return state
+        val a=pair.a;val b=pair.b;val t=pair.ratio
+        if(a===b || a.count!=b.count || a.hero!=b.hero || a.home!=b.home || a.away!=b.away ||
+            a.waiting!=b.waiting || b.end || state?.end==true)return state
+        fun mix(x:Float,y:Float)=x+(y-x)*t
+        val game=Match(b.count,b.hero)
+        b.human.copyInto(game.human)
+        game.owner=b.owner;game.home=b.home;game.away=b.away
+        game.remaining=mix(a.remaining,b.remaining);game.stoppage=mix(a.stoppage,b.stoppage)
+        game.lastGoal=b.lastGoal;game.waiting=b.waiting;game.sound=b.sound;game.effect=b.effect
+        game.ball=b.ball.copy(x=mix(a.ball.x,b.ball.x),z=mix(a.ball.z,b.ball.z),
+            y=mix(a.ball.y,b.ball.y),rotation=blendAngle(a.ball.rotation,b.ball.rotation,t))
+        for(i in game.team.indices){
+            val p=a.team[i];val q=b.team[i]
+            with(game.team[i]){
+                x=mix(p.x,q.x);z=mix(p.z,q.z);vx=mix(p.vx,q.vx);vz=mix(p.vz,q.vz)
+                angle=blendAngle(p.angle,q.angle,t);stride=blendAngle(p.stride,q.stride,t)
+                energy=q.energy;kick=mix(p.kick,q.kick);slide=mix(p.slide,q.slide)
+                cooldown=q.cooldown;dive=mix(p.dive,q.dive)
+            }
+        }
+        return game
+    }
     @Volatile var input=Pad()
     @Volatile private var closed=false
     @Volatile private var peer:Socket?=null
@@ -59,18 +84,31 @@ internal class FutsalRoom(val hosting:Boolean,private val code:String="",private
                 require(src.readInt()==protocol)
             }
             connected=true
-            while(!closed) {
-                if(hosting) {
+            if(hosting) {
+                while(!closed) {
                     input=Pad(src.unit(),src.unit(),src.readBoolean(),src.readInt(),src.unit().coerceAtLeast(0f))
                     val m=state
                     out.writeBoolean(m!=null)
                     if(m!=null) synchronized(m) { out.snapshot(m) }
                     out.flush()
-                } else {
+                }
+            } else {
+                var clock=0f
+                guestStream(checkNotNull(peer),{closed},{
                     with(input) { out.writeFloat(x);out.writeFloat(z);out.writeBoolean(run);out.writeInt(action);out.writeFloat(charge) }
                     out.flush()
-                    if(src.readBoolean()) state=src.snapshot()
-                    Thread.sleep(22)
+                }){
+                    if(src.readBoolean()){
+                        val next=src.snapshot()
+                        val old=state
+                        if(old!=null) {
+                            val step=maxOf(old.remaining-next.remaining,old.stoppage-next.stoppage)
+                            clock+=if(step in .001f.. .7f)step else .05f
+                        }
+                        stream.offer(next,clock)
+                        state=next
+                    }
+                    true
                 }
             }
         } catch(e:Exception) {

@@ -72,8 +72,7 @@ internal class KitchenLink(private val code:String?=null,private val testing:Boo
     @Volatile var invite=""
     @Volatile var error=""
     @Volatile var frame:KitchenFrame?=null
-    @Volatile private var previous:KitchenFrame?=null
-    @Volatile private var received=0L
+    private val stream=GuestFrames<KitchenFrame>()
     @Volatile private var stopped=false
     @Volatile private var server:RoomListener?=null
     private val peers=ConcurrentHashMap<Int,KitchenInput>()
@@ -85,9 +84,8 @@ internal class KitchenLink(private val code:String?=null,private val testing:Boo
 
     /** Smoothly interpolated snapshot for a guest screen. */
     fun display():KitchenFrame? {
-        val now=frame ?: return null
-        val before=previous ?: return now
-        return now.between(before,((System.nanoTime()-received)/1e9f)*60f/maxOf(1,now.tick-before.tick))
+        val pair=stream.sample() ?:return frame
+        return pair.b.between(pair.a,pair.ratio)
     }
 
     /** Rebuild the last snapshot so the local player index and HUD fields are current. */
@@ -161,14 +159,16 @@ internal class KitchenLink(private val code:String?=null,private val testing:Boo
         out.writeInt(PROTOCOL);out.writeInt(key);out.flush()
         require(input.readInt()==PROTOCOL)
         me=input.readInt().also { require(it in 1..3) }
-        while(!stopped) {
+        guestStream(socket,{stopped},{
             with(command) { out.writeFloat(x);out.writeFloat(z);out.writeInt(action);out.writeInt(dash) }
             out.flush()
+        }){
             if(input.readBoolean()) {
                 val next=input.readFrame()
-                if(next.tick!=frame?.tick) { previous=frame;received=System.nanoTime();frame=next }
+                stream.offer(next,next.tick/60f)
+                frame=next
             }
-            Thread.sleep(22)
+            true
         }
     }
 

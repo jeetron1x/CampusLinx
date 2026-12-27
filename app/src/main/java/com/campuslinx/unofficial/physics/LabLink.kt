@@ -39,10 +39,10 @@ private fun DataInputStream.readFrame():LabFrame {
 internal class LabLink(code:String?=null,testing:Boolean=false,relay:String=""):LabTransport<LabFrame>(code,testing,PROTOCOL,relay=relay) {
     override fun encode(out:DataOutputStream,snapshot:LabFrame)=out.sendFrame(snapshot)
     override fun decode(src:DataInputStream)=src.readFrame()
+    override fun timeOf(snapshot:LabFrame)=snapshot.tick/60f
     fun display():LabFrame? {
-        val now=frame ?: return null
-        val before=previous ?: return now
-        return now.between(before,((System.nanoTime()-received)/1e9f)*60f/maxOf(1,now.tick-before.tick))
+        val pair=stream.sample() ?:return frame
+        return pair.b.between(pair.a,pair.ratio)
     }
     fun controls(world:PhysicsWorld,local:Touch):List<Touch> {
         check(host)
@@ -67,8 +67,8 @@ internal abstract class LabTransport<F:Any>(private val code:String?,private val
     @Volatile var invite=""
     @Volatile var error=""
     @Volatile var frame:F?=null
-    @Volatile protected var previous:F?=null
-    @Volatile protected var received=0L
+    protected val stream=GuestFrames<F>()
+    protected open fun timeOf(snapshot:F):Float=Float.NaN
     @Volatile private var stopped=false
     @Volatile private var server:RoomListener?=null
     protected val peers=ConcurrentHashMap<Int,Touch>()
@@ -129,16 +129,18 @@ internal abstract class LabTransport<F:Any>(private val code:String?,private val
         out.writeInt(protocol);out.writeInt(key);out.flush()
         require(input.readInt()==protocol)
         me=input.readInt().also { require(it in 1..maxGuests) }
-        while(!stopped) {
+        guestStream(socket,{stopped},{
             with(command) {
                 out.writeFloat(x);out.writeFloat(z);out.writeInt(use);out.writeInt(toss);out.writeInt(dash)
             }
             out.flush()
+        }){
             if(input.readBoolean()) {
                 val next=decode(input)
-                if(next!=frame) { previous=frame;received=System.nanoTime();frame=next }
+                stream.offer(next,timeOf(next))
+                frame=next
             }
-            Thread.sleep(if(maxGuests>3) 32 else 22)
+            true
         }
     }
     override fun close() {

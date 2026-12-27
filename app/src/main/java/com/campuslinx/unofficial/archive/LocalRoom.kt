@@ -128,6 +128,7 @@ internal class LocalRoom(private val host:Boolean,private val address:String="",
     @Volatile var me=if(host)0 else -1
     @Volatile var controls=Input()
     @Volatile var frame:Scene?=null
+    internal val samples=GuestFrames<Scene>()
     private val core=Archive(mission,express)
 
     fun start() {
@@ -155,7 +156,7 @@ internal class LocalRoom(private val host:Boolean,private val address:String="",
                 var id=-1
                 try {
                     socket.soTimeout=4500;socket.tcpNoDelay=true
-                    val src=DataInputStream(socket.getInputStream())
+                    val src=DataInputStream(BufferedInputStream(socket.getInputStream()))
                     val out=DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
                     if(src.readInt()!=protocol || src.readInt()!=key) return@execute
                     val peer=Peer()
@@ -165,10 +166,14 @@ internal class LocalRoom(private val host:Boolean,private val address:String="",
                         peers[id]=peer
                     }
                     out.writeInt(protocol);out.writeInt(id);out.flush()
+                    var lastReply=0L
                     while(!stopped.get()) {
                         peer.latest=Received(Input(src.pos().limit(),src.number()%6.2831855f,src.readBoolean(),src.readBoolean(),src.readInt(),src.readInt(),
                             if(mission==Mission.ARCHIVE) 0 else src.readInt(),mission!=Mission.ARCHIVE && src.readBoolean()))
-                        Thread.sleep(32)
+                        // Pace legacy clients without adding a fixed wait to every input.
+                        val wait=20_000_000L-(System.nanoTime()-lastReply)
+                        if(wait>0)java.util.concurrent.TimeUnit.NANOSECONDS.sleep(wait)
+                        lastReply=System.nanoTime()
                         val s=synchronized(peers) { if(peer.spawned) frame else null }
                         out.writeBoolean(s!=null)
                         if(s!=null) out.state(s)
@@ -190,21 +195,24 @@ internal class LocalRoom(private val host:Boolean,private val address:String="",
             sockets.add(socket)
             if(stopped.get()) return
             socket.soTimeout=5000;socket.tcpNoDelay=true
-            val src=DataInputStream(socket.getInputStream())
+            val src=DataInputStream(BufferedInputStream(socket.getInputStream()))
             val out=DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
             out.writeInt(protocol);out.writeInt(key);out.flush()
             require(src.readInt()==protocol)
             me=src.readInt().also { require(it in 1..3) }
-            while(!stopped.get()) {
+            guestStream(socket,stopped::get,{
                 val c=controls
                 out.pos(c.move);out.writeFloat(c.yaw);out.writeBoolean(c.run);out.writeBoolean(c.sneak)
                 out.writeInt(c.action);out.writeInt(c.ping)
                 if(mission!=Mission.ARCHIVE) { out.writeInt(c.pass);out.writeBoolean(c.ready) }
                 out.flush()
+            }){
                 if(src.readBoolean()) {
-                    frame=src.state(mission,express)
-                    if(frame?.won==true) return
+                    val next=src.state(mission,express)
+                    samples.offer(next,next.clock)
+                    frame=next
                 }
+                frame?.won!=true
             }
         }
     }

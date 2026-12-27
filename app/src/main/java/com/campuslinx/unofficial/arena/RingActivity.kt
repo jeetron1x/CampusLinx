@@ -89,7 +89,13 @@ private class RingHud(val a:Activity,val renderer:RingRenderer):View(a){
         }
         if(net?.host==false){
             if(frame==null)net.command=Touch(use=selected+1)
-            frame=net.frame
+            val old=frame
+            val next=net.frame
+            frame=if(old!=null && next!=null && old.phase==next.phase && old.turn==next.turn && next.casting) {
+                // Advance cosmetic time locally, without crossing a hit the host has not confirmed.
+                val cap=if(next.impact)BEAT else CONTACT-.001f
+                next.copy(elapsed=min(cap,max(next.elapsed,min(old.elapsed+dt,next.elapsed+.12f))))
+            } else next
         }else {
             val input=net?.playerInput(1)
             if(net!=null && battle==null && input!=null && input.use in 1..8){

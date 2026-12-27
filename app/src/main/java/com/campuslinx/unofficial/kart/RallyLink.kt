@@ -25,14 +25,15 @@ internal class RallyLink(code:String?=null,test:Boolean=false,relay:String=""):L
             f(),f(),f(),f(),f(),f(),f(),f(),f(),f(),f(),f(),readInt(),readInt(),readInt(),readBoolean(),readBoolean(),f(),readInt())}
         Grid(mode,track,time,cars,charge,need,count,start,tick)
     }
+    override fun timeOf(snapshot:Grid)=snapshot.tick/60f
     fun smooth():Grid? {
-        val b=frame ?:return null
-        val a=previous ?:return b
+        val pair=stream.sample() ?:return frame
+        val a=pair.a; val b=pair.b
         if(a.mode!=b.mode || b.mode!=RaceMode.LIVE || b.tick<=a.tick || a.start!=b.start)return b
-        val mix=((System.nanoTime()-received)/1e9f*60f/(b.tick-a.tick)).coerceIn(0f,1f)
+        val mix=pair.ratio
         fun blend(x:Float,y:Float)=x+(y-x)*mix
         return b.copy(time=blend(a.time,b.time),cars=b.cars.map { q->
-            val p=a.cars[q.id];q.copy(s=blend(p.s,q.s),x=blend(p.x,q.x),air=blend(p.air,q.air),steer=blend(p.steer,q.steer))
+            val p=a.cars[q.id];q.copy(s=blend(p.s,q.s),x=blend(p.x,q.x),air=blend(p.air,q.air),steer=blend(p.steer,q.steer),speed=blend(p.speed,q.speed),slide=blend(p.slide,q.slide))
         })
     }
 }

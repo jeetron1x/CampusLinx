@@ -5,7 +5,7 @@ An unofficial native Android client for ITER (SOA University, Bhubaneswar), writ
 ## Overview
 
 - **Package ID:** `com.jeetron1x.campuslinx`
-- **Version:** `4.1.0` (`versionCode 15`)
+- **Version:** `4.1.1` (`versionCode 16`)
 - **Platform:** Android 8.0+ (`minSdk 26`, `targetSdk 35`, `compileSdk 35`)
 - **Stack:** Kotlin 2.1.21, Jetpack Compose (BOM `2025.05.01`), Material 3, Firebase Auth (anonymous) & Cloud Firestore (BOM `33.7.0`), OkHttp (`4.12.0`), ML Kit on-device text recognition (`16.0.1`), ZXing core (`3.5.3`), Play Services Code Scanner (`16.1.0`)
 
@@ -34,7 +34,7 @@ app/src/main/java/com/campuslinx/unofficial/
   arena/        Spirit Arena 1v1 duels, battle simulation, OpenGL stadium renderer
   lobby/        QR invite payload/image handling, LAN listener, TLS/WebSocket relay client
   archive/, court/, depot/, futsal/, hostel/, kart/, kitchen/, physics/
-app/src/test/   JVM unit tests (251 tests)
+app/src/test/   JVM unit tests (253 tests)
 game-relay/
   relay.mjs             Node.js TLS relay server (raw TCP 443)
   test.mjs              Loopback TLS relay test suite
@@ -105,7 +105,9 @@ Pass `-PgameRelayHost=play.example.org` (bare hostname, no scheme or path) to ov
 
 ## Installing Releases
 
-Download `CampusLinx-4.1.0.apk` and `CampusLinx-4.1.0.apk.sha256` from the Releases page and verify the checksum before installing.
+Download [CampusLinx-4.1.1.apk](https://github.com/jeetron1x/CampusLinx/releases/download/v4.1.1/CampusLinx-4.1.1.apk) and verify its [SHA-256 checksum](https://github.com/jeetron1x/CampusLinx/releases/download/v4.1.1/CampusLinx-4.1.1.apk.sha256) before installing.
+
+For multiplayer, update every phone in the lobby. The movement fixes run on each guest device.
 
 ## Third-Party Credits & Licenses
 

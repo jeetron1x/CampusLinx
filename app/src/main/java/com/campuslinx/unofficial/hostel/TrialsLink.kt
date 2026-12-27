@@ -27,14 +27,15 @@ internal class TrialsLink(code:String?=null,test:Boolean=false,relay:String=""):
             readInt(),readInt(),f(),f(),readInt(),readInt(),readBoolean(),readInt()) }
         MatchFrame(mode,game,t,countdown,practice,players,wave,number,pattern,tension,note,until,event,cue,seq,winner)
     }
+    override fun timeOf(snapshot:MatchFrame)=snapshot.seq/60f
     fun smooth():MatchFrame? {
-        val next=frame ?: return null
-        val prev=previous ?: return next
+        val pair=stream.sample() ?:return frame
+        val prev=pair.a; val next=pair.b
         if(next.mode!=Phase.LIVE || next.mode!=prev.mode || next.game!=prev.game || next.wave!=prev.wave)return next
-        val a=((System.nanoTime()-received)/1e9f*60/maxOf(1,next.seq-prev.seq)).coerceIn(0f,1f)
+        val a=pair.ratio
         return next.copy(players=next.players.map { p->
             val start=prev.players[p.id]
-            p.copy(x=p.x*a+start.x*(1-a),y=p.y*a+start.y*(1-a),z=p.z*a+start.z*(1-a))
+            p.copy(x=p.x*a+start.x*(1-a),y=p.y*a+start.y*(1-a),z=p.z*a+start.z*(1-a),face=com.campuslinx.unofficial.lobby.blendAngle(start.face,p.face,a),stride=com.campuslinx.unofficial.lobby.blendAngle(start.stride,p.stride,a))
         })
     }
 }
