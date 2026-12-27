@@ -27,8 +27,8 @@ android {
         applicationId = "com.jeetron1x.campuslinx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "4.1.1"
+        versionCode = 17
+        versionName = "4.1.2"
         val relay = providers.gradleProperty("gameRelayHost").orElse("campuslinx-qr-relay.jeetron1x.workers.dev").get().trim().lowercase()
         require(relay.isEmpty() || relay.matches(Regex("[a-z0-9.-]{1,253}"))) { "Use a bare game relay hostname" }
         resValue("string", "default_game_relay", relay)

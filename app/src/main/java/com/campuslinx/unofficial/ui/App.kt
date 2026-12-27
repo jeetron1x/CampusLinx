@@ -81,7 +81,6 @@ import com.campuslinx.unofficial.ui.components.AmbientBackground
 import com.campuslinx.unofficial.ui.components.AppIcons
 import com.campuslinx.unofficial.ui.screens.AttendanceTab
 import com.campuslinx.unofficial.ui.screens.CalendarScreen
-import com.campuslinx.unofficial.ui.screens.EclipseLabScreen
 import com.campuslinx.unofficial.ui.screens.HomeScreen
 import com.campuslinx.unofficial.ui.screens.MoreItem
 import com.campuslinx.unofficial.ui.screens.MoreSheet
@@ -118,7 +117,6 @@ enum class Tab(val label: String, val icon: ImageVector) {
 sealed interface Overlay {
     data object Notices : Overlay
     data object Settings : Overlay
-    data object EclipseLab : Overlay
     data object Adventure : Overlay
     /** real portal login + real data (profile, attendance, results). */
     data object Portal : Overlay
@@ -333,16 +331,10 @@ fun CampusLinxApp(prefs: Prefs) {
                 onWheelBreakChange = prefs::setWheelBreak,
                 onBack = { overlay = null },
                 onOpenPortal = { openInChrome(context, OfficialLinks.PORTAL) },
-                onOpenEclipseLab = { overlay = Overlay.EclipseLab },
                 onOpenNightOwl = {
                     overlay = null
                     nightOwl = true
                 },
-            )
-            is Overlay.EclipseLab -> EclipseLabScreen(
-                hapticsOn = hapticsOn,
-                animationsOn = systemAnimationsOn,
-                onBack = { overlay = null },
             )
             is Overlay.Adventure -> com.campuslinx.unofficial.adventure.AdventureScreen(
                 onBack = { overlay = null }, hapticsOn = hapticsOn, animations = systemAnimationsOn
@@ -531,7 +523,6 @@ private val OverlaySaver = androidx.compose.runtime.saveable.Saver<Overlay?, Lis
             null -> listOf("none")
             is Overlay.Notices -> listOf("notices")
             is Overlay.Settings -> listOf("settings")
-            is Overlay.EclipseLab -> listOf("eclipselab")
             is Overlay.Adventure -> listOf("adventure")
             is Overlay.Portal -> listOf("portal")
             is Overlay.TimetableImport -> listOf("timetable")
@@ -542,7 +533,6 @@ private val OverlaySaver = androidx.compose.runtime.saveable.Saver<Overlay?, Lis
         when (list.firstOrNull()) {
             "notices" -> Overlay.Notices
             "settings" -> Overlay.Settings
-            "eclipselab" -> Overlay.EclipseLab
             "adventure" -> Overlay.Adventure
             "portal" -> Overlay.Portal
             "timetable" -> Overlay.TimetableImport

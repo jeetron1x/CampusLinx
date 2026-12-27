@@ -53,7 +53,6 @@ fun SettingsScreen(
     onWheelBreakChange: (Boolean) -> Unit,
     onBack: () -> Unit,
     onOpenPortal: () -> Unit,
-    onOpenEclipseLab: () -> Unit = {},
     onOpenNightOwl: () -> Unit = {},
 ) {
     BackHandler(onBack = onBack)
@@ -109,42 +108,6 @@ fun SettingsScreen(
                 modifier = Modifier.padding(top = 8.dp),
             )
             NotchedCard(radius = 20.dp, notch = 12.dp, contentPadding = PaddingValues(0.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button, onClick = onOpenEclipseLab)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = "The Eclipse",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = CL.Sand,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "Play with The Eclipse and four more characters: all seven states, poke, drag, and how they react to made-up attendance and exams.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = CL.SandMuted,
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = "Open",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = CL.Marigold,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                Box(
-                    Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(CL.Stroke),
-                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
