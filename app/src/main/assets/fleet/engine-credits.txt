@@ -1,0 +1,31 @@
+Engine recordings · After Hours
+All six source files are listed on Wikimedia Commons under Creative Commons Attribution 3.0 Unported.
+https://creativecommons.org/licenses/by/3.0/
+Short engine-only excerpts have been converted to mono at 22050 Hz, normalized, pitch-adjusted,
+looped and crossfaded. Playback speed and mix depend on vehicle state. No endorsement implied.
+
+Supercars67 · McLaren 720S with Novitec exhaust - engine and exhaust sound (YouTube XfgP-gX7KNg).opus
+https://commons.wikimedia.org/wiki/File:McLaren_720S_with_Novitec_exhaust_-_engine_and_exhaust_sound_(YouTube_XfgP-gX7KNg).opus
+
+LA VLOGS · BMW M4 Competition - engine and exhaust sound (YouTube cURoZmhp53c).opus
+https://commons.wikimedia.org/wiki/File:BMW_M4_Competition_-_engine_and_exhaust_sound_(YouTube_cURoZmhp53c).opus
+
+CARSMANIA · Porsche 911 GT3 (997) - engine and exhaust sound (YouTube Eh89UkPfUfA).opus
+https://commons.wikimedia.org/wiki/File:Porsche_911_GT3_(997)_-_engine_and_exhaust_sound_(YouTube_Eh89UkPfUfA).opus
+
+Ade Reeves · Lamborghini Centenario - engine and exhaust sound (YouTube nfAhWsi3HSU).opus
+https://commons.wikimedia.org/wiki/File:Lamborghini_Centenario_-_engine_and_exhaust_sound_(YouTube_nfAhWsi3HSU).opus
+
+FiExhaust · Ferrari F8 Tributo with Fi Exhaust system - engine and exhaust sound (YouTube Qlx Eay0xeM).opus
+https://commons.wikimedia.org/wiki/File:Ferrari_F8_Tributo_with_Fi_Exhaust_system_-_engine_and_exhaust_sound_(YouTube_Qlx_Eay0xeM).opus
+
+Cestni dirkač · Ford Mustang GT (S550) - engine and exhaust sound (YouTube 2ceiDjGgpI8).opus
+https://commons.wikimedia.org/wiki/File:Ford_Mustang_GT_(S550)_-_engine_and_exhaust_sound_(YouTube_2ceiDjGgpI8).opus
+
+Circuit layout · After Hours, Shanghai International Circuit
+The circuit centreline, kerbs, barriers, floodlight masts and scenery are derived from
+"Shanghai International Circuit 2018 layout" by Dave Love (Sketchfab), licensed CC BY 4.0.
+Changes: centreline resampled and smoothed, geometry merged, simplified, re-materialed and repacked.
+No endorsement implied.
+https://creativecommons.org/licenses/by/4.0/
+https://sketchfab.com/3d-models/shanghai-international-circuit-2018-layout-4d3365f4de6442a5ae56e8807c518c4f

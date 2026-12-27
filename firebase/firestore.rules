@@ -1,0 +1,478 @@
+rules_version = '2';
+
+// CampusLinx (unofficial) - co-op friends, parties and weekly raid.
+// Spark plan: no Cloud Functions. Everything below is enforced by Firestore rules
+// using the request's server time (request.time).
+//
+// Data model
+//   codes/{CODE}                     friend code lookup     { uid, nick, colour, at }
+//   friendships/{id}                 request + friendship   { members, from, accepted, fromNick, fromColour, toNick, toColour, createdAt, acceptedAt }
+//   blocks/{uid}/list/{otherUid}     my blocked users       { at }
+//   invites/{CODE}                   party invite (10 min)  { partyId, createdAt, expiresAt }
+//   parties/{partyId}                { creator, players{uid:{nick,colour}}, weekStart, weekEnd, weekEndsAt, skin, invite{code,expiresAt}, createdAt }
+//                                    weekEndsAt = server-checked instant when the week ends (next Sunday 00:00 IST)
+//   parties/{partyId}/hits/{hitId}   one focus session hit  { uid, day, n, slot, at, partyId }   hitId = uid_day_n
+//   sessions/{hitId}                 focus session started  { uid, day, n, partyId, startedAt }   same id as the hit it unlocks
+//
+// Privacy: nothing here stores the portal user id, password, session, marks or attendance.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.uid is string && request.auth.uid.size() > 0;
+    }
+
+    function isString(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function isUid(v) {
+      return isString(v, 1, 128);
+    }
+
+    // yyyy-mm-dd format check (use isRealDay for calendar validity)
+    function isDay(v) {
+      return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function dayTs(v) {
+      return timestamp.date(int(v[0:4]), int(v[5:7]), int(v[8:10]));
+    }
+
+    function checkDayTs(y, m, d) {
+      let ts = timestamp.date(y, m, d);
+      return y >= 2020 && y <= 2100
+        && m >= 1 && m <= 12
+        && d >= 1 && d <= 31
+        && ts.year() == y && ts.month() == m && ts.day() == d;
+    }
+
+    // Reject impossible dates like 2026-02-31 or 2026-13-01 via bounds + round-trip.
+    // Arguments are factored into helpers so each slice/int/date call runs once (avoids 1000-expr limit).
+    function isRealDay(v) {
+      return isDay(v) && checkDayTs(int(v[0:4]), int(v[5:7]), int(v[8:10]));
+    }
+
+    // Current calendar day in IST (UTC+05:30).
+    function istToday() {
+      return (request.time + duration.value(330, 'm')).date();
+    }
+
+    function checkWeekTs(wsTs, weTs, endsAt) {
+      let today = istToday();
+      return weTs - wsTs == duration.value(6, 'd')
+        && wsTs <= today
+        && today <= weTs
+        && endsAt is timestamp
+        && endsAt == weTs + duration.value(1, 'd') - duration.value(330, 'm');
+    }
+
+    // Exact 7-day window containing today (IST); weekEndsAt is 00:00 IST after weekEnd.
+    function validWeekBounds(ws, we, endsAt) {
+      return isRealDay(ws)
+        && isRealDay(we)
+        && checkWeekTs(dayTs(ws), dayTs(we), endsAt);
+    }
+
+    // 8 chars, no confusing 0/O/1/I
+    function isCode(v) {
+      return v is string && v.matches('^[A-Z2-9]{8}$');
+    }
+
+    function isColour(v) {
+      return v is int && v >= 0 && v <= 4;
+    }
+
+    // 1..20 chars, not whitespace-only, no C0/C1 control characters (matches CoopPrefs.sanitizeNick).
+    function isNick(v) {
+      return isString(v, 1, 20)
+        && v.trim().size() > 0
+        && v.matches('^[^\\x00-\\x1f\\x7f-\\x9f]+$');
+    }
+
+    function pairId(a, b) {
+      return a <= b ? a + '_' + b : b + '_' + a;
+    }
+
+    function party(partyId) {
+      return get(/databases/$(database)/documents/parties/$(partyId)).data;
+    }
+
+    function isPartyMember(partyId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/parties/$(partyId))
+        && request.auth.uid in party(partyId).players;
+    }
+
+    // ---------- friend codes ----------
+    // Anyone signed in can read ONE exact code (get). Nobody can list codes.
+    // The doc holds only the public nickname + colour of its owner.
+    match /codes/{code} {
+      function isValidCode(d) {
+        return d.keys().hasAll(['uid', 'nick', 'colour', 'at'])
+          && d.keys().hasOnly(['uid', 'nick', 'colour', 'at'])
+          && d.uid == request.auth.uid
+          && isNick(d.nick)
+          && isColour(d.colour)
+          && d.at == request.time;
+      }
+
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn()
+        && isCode(code)
+        && isValidCode(request.resource.data);
+      allow update: if signedIn()
+        && isCode(code)
+        && resource.data.uid == request.auth.uid
+        && isValidCode(request.resource.data);
+      // Used when the owner regenerates the code (old one deleted) or deletes their data.
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // ---------- blocks ----------
+    // Private to the owner. Checked by the rules below, never listed.
+    match /blocks/{owner}/list/{blocked} {
+      allow read, delete: if signedIn() && request.auth.uid == owner;
+      allow create, update: if signedIn()
+        && request.auth.uid == owner
+        && isUid(blocked)
+        && blocked != owner
+        && request.resource.data.keys().hasAll(['at'])
+        && request.resource.data.keys().hasOnly(['at'])
+        && request.resource.data.at == request.time;
+    }
+
+    function blockedBy(owner, other) {
+      return exists(/databases/$(database)/documents/blocks/$(owner)/list/$(other));
+    }
+
+    // ---------- friend requests + friendships ----------
+    // One doc per pair (deterministic id = sorted uid_uid). members = [uidA, uidB], from = who asked.
+    // Only "from" can create (accepted == false). Only the other person can accept
+    // (accepted false -> true, adding their own nickname + colour) or decline (delete).
+    // Either member can delete the doc later (remove friend / block).
+    match /friendships/{id} {
+      function isMember() { return signedIn() && request.auth.uid in resource.data.members; }
+      function other(ref) {
+        return ref.members[0] == request.auth.uid ? ref.members[1] : ref.members[0];
+      }
+
+      function isValidRequest(d) {
+        return d.keys().hasAll(['members', 'from', 'accepted', 'fromNick', 'fromColour', 'createdAt'])
+          && d.keys().hasOnly(['members', 'from', 'accepted', 'fromNick', 'fromColour', 'createdAt'])
+          && d.members is list
+          && d.members.size() == 2
+          && isUid(d.members[0])
+          && isUid(d.members[1])
+          && d.members[0] != d.members[1]
+          && id == pairId(d.members[0], d.members[1])
+          && request.auth.uid in d.members
+          && d.from == request.auth.uid
+          && d.accepted == false
+          && isNick(d.fromNick)
+          && isColour(d.fromColour)
+          && d.createdAt == request.time;
+      }
+
+      function isValidAccept(d) {
+        return d.keys().hasAll([
+             'members', 'from', 'accepted', 'fromNick', 'fromColour', 'toNick', 'toColour', 'createdAt', 'acceptedAt'
+           ])
+          && d.keys().hasOnly([
+             'members', 'from', 'accepted', 'fromNick', 'fromColour', 'toNick', 'toColour', 'createdAt', 'acceptedAt'
+           ])
+          && d.accepted == true
+          && d.acceptedAt == request.time
+          && isNick(d.toNick)
+          && isColour(d.toColour);
+      }
+
+      allow get: if isMember();
+      // Queries must be limited to my own docs (where members array-contains my uid).
+      allow list: if signedIn() && request.auth.uid in resource.data.members;
+
+      allow create: if signedIn()
+        && isValidRequest(request.resource.data)
+        // neither person has blocked the other
+        && !blockedBy(other(request.resource.data), request.auth.uid)
+        && !blockedBy(request.auth.uid, other(request.resource.data));
+
+      // Accept: the other person flips accepted to true and fills in their own nickname + colour.
+      // Only a pending request (accepted == false) can be accepted; an accepted friendship is final
+      // until one of the two members deletes it.
+      allow update: if signedIn()
+        && resource.data.accepted == false
+        && request.auth.uid in resource.data.members
+        && request.auth.uid != resource.data.from
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['accepted', 'toNick', 'toColour', 'acceptedAt'])
+        && isValidAccept(request.resource.data)
+        && !blockedBy(request.auth.uid, resource.data.from)
+        && !blockedBy(resource.data.from, request.auth.uid);
+
+      // Remove friend / decline request / clear a blocked person.
+      allow delete: if signedIn() && request.auth.uid in resource.data.members;
+    }
+
+    // ---------- invites ----------
+    // 8-char random code, expires 10 minutes after it is created (server time).
+    // Readable one at a time only while still valid, never listed.
+    match /invites/{code} {
+      function isValidInviteDoc(d) {
+        return d.keys().hasAll(['partyId', 'createdAt', 'expiresAt'])
+          && d.keys().hasOnly(['partyId', 'createdAt', 'expiresAt'])
+          && isString(d.partyId, 1, 128)
+          && d.createdAt == request.time
+          && d.expiresAt is timestamp
+          && d.expiresAt > request.time
+          && d.expiresAt <= request.time + duration.value(10, 'm');
+      }
+
+      allow get: if signedIn() && resource.data.expiresAt > request.time;
+      allow list: if false;
+      allow create: if signedIn()
+        && isCode(code)
+        && isValidInviteDoc(request.resource.data)
+        // Only the party creator makes invites (rules check it, not just the app).
+        && exists(/databases/$(database)/documents/parties/$(request.resource.data.partyId))
+        && request.auth.uid == party(request.resource.data.partyId).creator;
+      // Only the creator can invalidate an invite (regenerate / party closed).
+      allow delete: if signedIn()
+        && exists(/databases/$(database)/documents/parties/$(resource.data.partyId))
+        && request.auth.uid == party(resource.data.partyId).creator;
+      allow update: if false;
+    }
+
+    // ---------- parties ----------
+    match /parties/{partyId} {
+      function oldPlayers() { return resource.data.players; }
+      function newPlayers() { return request.resource.data.players; }
+
+      function validPlayer(p) {
+        return p is map
+          && p.keys().hasAll(['nick', 'colour'])
+          && p.keys().hasOnly(['nick', 'colour'])
+          && isNick(p.nick)
+          && isColour(p.colour);
+      }
+
+      function validJoinInvite(inv) {
+        return inv.partyId == partyId && inv.expiresAt > request.time;
+      }
+
+      function validJoin() {
+        return !(request.auth.uid in oldPlayers())
+          // only my own entry is added
+          && newPlayers().diff(oldPlayers()).affectedKeys().hasOnly([request.auth.uid])
+          && request.auth.uid in newPlayers()
+          // my entry holds only nickname + colour slot
+          && validPlayer(newPlayers()[request.auth.uid])
+          // 5-member limit enforced by the server
+          && newPlayers().size() <= 5
+          // the party's current invite is real, belongs to this party and has not expired
+          && 'invite' in resource.data
+          && resource.data.invite is map
+          && 'code' in resource.data.invite
+          && isCode(resource.data.invite.code)
+          && exists(/databases/$(database)/documents/invites/$(resource.data.invite.code))
+          && validJoinInvite(get(/databases/$(database)/documents/invites/$(resource.data.invite.code)).data)
+          // a user blocked by the party creator cannot join via an invite
+          && !blockedBy(resource.data.creator, request.auth.uid);
+      }
+
+      // Leave (non-creator removes self) or Kick (creator removes one other member).
+      // All remaining players stay exactly as they were; creator cannot leave.
+      function validRemoveOne() {
+        return oldPlayers().keys().hasAll(newPlayers().keys())
+          && oldPlayers().diff(newPlayers()).unchangedKeys().hasAll(newPlayers().keys())
+          && (request.auth.uid == resource.data.creator
+              ? request.auth.uid in newPlayers()
+              : (request.auth.uid in oldPlayers() && !(request.auth.uid in newPlayers())));
+      }
+
+      function validPlayersUpdate() {
+        return oldPlayers() is map
+          && newPlayers() is map
+          && (newPlayers().size() == oldPlayers().size() + 1
+              ? validJoin()
+              : (newPlayers().size() == oldPlayers().size() - 1 && validRemoveOne()));
+      }
+
+      function validInviteDocRef(inv) {
+        return inv.partyId == partyId
+          && inv.expiresAt == request.resource.data.invite.expiresAt;
+      }
+
+      // The creator (re)generates an invite: party.invite must point at a fresh invites/{code} doc
+      // with the exact same expiry timestamp.
+      function validInvite() {
+        return request.auth.uid == resource.data.creator
+          && 'invite' in request.resource.data
+          && request.resource.data.invite is map
+          && request.resource.data.invite.keys().hasAll(['code', 'expiresAt'])
+          && request.resource.data.invite.keys().hasOnly(['code', 'expiresAt'])
+          && isCode(request.resource.data.invite.code)
+          && request.resource.data.invite.expiresAt is timestamp
+          && request.resource.data.invite.expiresAt > request.time
+          && request.resource.data.invite.expiresAt <= request.time + duration.value(10, 'm')
+          && exists(/databases/$(database)/documents/invites/$(request.resource.data.invite.code))
+          && validInviteDocRef(get(/databases/$(database)/documents/invites/$(request.resource.data.invite.code)).data);
+      }
+
+      // Week rollover: a member starts the new week ONLY once the old week has really ended
+      // (server time >= the old weekEndsAt). The new week must start after the old week's last day,
+      // span an exact 7-day calendar window containing today (IST), and match weekEndsAt exactly.
+      function validNewWeek() {
+        return oldPlayers() is map
+          && request.auth.uid in oldPlayers()
+          && resource.data.weekEndsAt is timestamp
+          && resource.data.weekStart is string
+          && resource.data.weekEnd is string
+          && request.time >= resource.data.weekEndsAt
+          && validWeekBounds(
+               request.resource.data.weekStart,
+               request.resource.data.weekEnd,
+               request.resource.data.weekEndsAt
+             )
+          && request.resource.data.weekStart > resource.data.weekStart
+          && request.resource.data.weekStart > resource.data.weekEnd;
+      }
+
+      function validPartyUpdate(affected) {
+        return affected == ['players'].toSet()
+          ? validPlayersUpdate()
+          : (affected == ['invite'].toSet()
+              ? validInvite()
+              : (affected.hasOnly(['weekStart', 'weekEnd', 'weekEndsAt'])
+                  && validNewWeek()));
+      }
+
+      allow get, list: if signedIn() && request.auth.uid in resource.data.players;
+
+      allow create: if signedIn()
+        && isString(partyId, 1, 128)
+        && request.resource.data.keys().hasAll([
+             'creator', 'players', 'weekStart', 'weekEnd', 'weekEndsAt', 'skin', 'createdAt'
+           ])
+        && request.resource.data.keys().hasOnly([
+             'creator', 'players', 'weekStart', 'weekEnd', 'weekEndsAt', 'skin', 'createdAt'
+           ])
+        && request.resource.data.creator == request.auth.uid
+        && request.resource.data.players is map
+        && request.resource.data.players.size() == 1
+        && request.auth.uid in request.resource.data.players
+        && validPlayer(request.resource.data.players[request.auth.uid])
+        && validWeekBounds(
+             request.resource.data.weekStart,
+             request.resource.data.weekEnd,
+             request.resource.data.weekEndsAt
+           )
+        && request.resource.data.skin is int
+        && request.resource.data.skin >= 0
+        && request.resource.data.skin <= 7
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn()
+        && validPartyUpdate(request.resource.data.diff(resource.data).affectedKeys());
+
+      // Creator closes the party; a member who is alone may delete it too.
+      allow delete: if signedIn()
+        && request.auth.uid in resource.data.players
+        && (request.auth.uid == resource.data.creator || resource.data.players.size() == 1);
+
+      // ---------- hits ----------
+      // One finished 25-minute focus session = one hit. hitId = uid_day_n, n in 0..3.
+      // Immutable: nobody can edit or delete a hit. Duplicate hit ids are rejected by
+      // Firestore (create on an existing doc fails), so a session can land only once.
+      match /hits/{hitId} {
+        function h() { return request.resource.data; }
+
+        function previousHitExists() {
+          return h().n == 0 || exists(
+            /databases/$(database)/documents/parties/$(partyId)/hits/$(request.auth.uid + '_' + h().day + '_' + string(h().n - 1))
+          );
+        }
+
+        function session() {
+          return get(/databases/$(database)/documents/sessions/$(hitId)).data;
+        }
+
+        allow read: if isPartyMember(partyId);
+
+        allow update, delete: if false;
+
+        allow create: if signedIn()
+          && h().keys().hasAll(['uid', 'day', 'n', 'slot', 'at', 'partyId'])
+          && h().keys().hasOnly(['uid', 'day', 'n', 'slot', 'at', 'partyId'])
+          && h().uid == request.auth.uid
+          && isString(h().partyId, 1, 128)
+          && h().partyId == partyId
+          // keep h().day == session().day (no == istToday()) so a session started at 23:50 IST still lands
+          && isRealDay(h().day)
+          && h().n is int && h().n >= 0 && h().n <= 3
+          && isColour(h().slot)
+          && h().at == request.time
+          // the document id must be exactly uid_day_n
+          && hitId == request.auth.uid + '_' + h().day + '_' + string(h().n)
+          // caller is a current member and uses their own colour slot
+          && exists(/databases/$(database)/documents/parties/$(partyId))
+          && request.auth.uid in party(partyId).players
+          && party(partyId).players[request.auth.uid].colour == h().slot
+          // the hit's day is inside the party's current week
+          && h().day >= party(partyId).weekStart
+          && h().day <= party(partyId).weekEnd
+          // at most 4 hits per person per day: n counts up 0,1,2,3 with no gaps
+          && previousHitExists()
+          // a matching focus session was started with a server timestamp ...
+          && exists(/databases/$(database)/documents/sessions/$(hitId))
+          && session().uid == request.auth.uid
+          && session().day == h().day
+          && session().n == h().n
+          && session().partyId == partyId
+          && session().startedAt is timestamp
+          // ... and at least 25 minutes have passed since (server time, not the phone clock)
+          && session().startedAt + duration.value(25, 'm') <= request.time;
+      }
+    }
+
+    // ---------- focus sessions ----------
+    // Tapping Start creates this with a server timestamp. Same id as the hit it unlocks.
+    match /sessions/{sessionId} {
+      function s() { return request.resource.data; }
+
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow list: if false;
+      allow update: if false;
+      // The owner may cancel an unused session (a written hit can never be deleted).
+      allow delete: if signedIn()
+        && resource.data.uid == request.auth.uid
+        && !exists(/databases/$(database)/documents/parties/$(resource.data.partyId)/hits/$(sessionId));
+
+      allow create: if signedIn()
+        && s().keys().hasAll(['uid', 'day', 'n', 'partyId', 'startedAt'])
+        && s().keys().hasOnly(['uid', 'day', 'n', 'partyId', 'startedAt'])
+        && s().uid == request.auth.uid
+        && isString(s().partyId, 1, 128)
+        && isRealDay(s().day)
+        && dayTs(s().day) == istToday()
+        && s().n is int && s().n >= 0 && s().n <= 3
+        && s().startedAt == request.time
+        && sessionId == request.auth.uid + '_' + s().day + '_' + string(s().n)
+        && exists(/databases/$(database)/documents/parties/$(s().partyId))
+        && request.auth.uid in party(s().partyId).players
+        && s().day >= party(s().partyId).weekStart
+        && s().day <= party(s().partyId).weekEnd
+        && (s().n == 0 || exists(
+              /databases/$(database)/documents/parties/$(s().partyId)/hits/$(request.auth.uid + '_' + s().day + '_' + string(s().n - 1))
+            ))
+        && !exists(/databases/$(database)/documents/parties/$(s().partyId)/hits/$(sessionId));
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

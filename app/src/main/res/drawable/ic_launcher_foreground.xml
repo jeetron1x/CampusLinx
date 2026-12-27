@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Konark wheel: outer rim, hub and eight spokes. -->
+    <path
+        android:pathData="M54,28 a26,26 0 1,1 -0.01,0"
+        android:strokeColor="#F4A62A"
+        android:strokeWidth="3.2"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,34 a20,20 0 1,1 -0.01,0"
+        android:strokeColor="#F4A62A"
+        android:strokeWidth="1.4"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M54,44 a10,10 0 1,1 -0.01,0"
+        android:strokeColor="#F4A62A"
+        android:strokeWidth="3"
+        android:fillColor="#241F52" />
+    <path
+        android:pathData="M54,32 L54,44 M54,64 L54,76 M36,54 L44,54 M64,54 L76,54 M41.3,41.3 L46.8,46.8 M61.2,61.2 L66.7,66.7 M66.7,41.3 L61.2,46.8 M46.8,61.2 L41.3,66.7"
+        android:strokeColor="#F4A62A"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+</vector>

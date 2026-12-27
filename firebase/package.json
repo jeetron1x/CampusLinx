@@ -1,0 +1,13 @@
+{
+  "name": "campuslinx-coop-rules",
+  "private": true,
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-campuslinx \"node node_modules/mocha/bin/mocha.js tests/rules.test.js\""
+  },
+  "dependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "chai": "^4.5.0",
+    "firebase": "^10.12.5",
+    "mocha": "^10.7.3"
+  }
+}
