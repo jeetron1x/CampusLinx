@@ -3,7 +3,7 @@ package com.campuslinx.unofficial.kart
 import com.campuslinx.unofficial.physics.LabTransport
 import java.io.*
 
-internal class RallyLink(code:String?=null,test:Boolean=false):LabTransport<Grid>(code,test,0x4b54010d) {
+internal class RallyLink(code:String?=null,test:Boolean=false,relay:String=""):LabTransport<Grid>(code,test,0x4b54010d,relay=relay) {
     override fun encode(out:DataOutputStream,snapshot:Grid)=with(out) {
         with(snapshot){
             writeInt(mode.ordinal);writeInt(track);writeFloat(time);writeInt(charge);writeInt(need);writeInt(count);writeInt(start);writeInt(tick)

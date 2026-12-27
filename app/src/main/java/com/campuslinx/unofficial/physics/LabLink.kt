@@ -2,7 +2,7 @@ package com.campuslinx.unofficial.physics
 
 import java.io.*
 import java.net.*
-import java.security.SecureRandom
+import com.campuslinx.unofficial.lobby.*
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
 import kotlin.concurrent.thread
@@ -36,7 +36,7 @@ private fun DataInputStream.readFrame():LabFrame {
 }
 
 // Own protocol, no changes to any mission wire. Guests send inputs only.
-internal class LabLink(code:String?=null,testing:Boolean=false):LabTransport<LabFrame>(code,testing,PROTOCOL) {
+internal class LabLink(code:String?=null,testing:Boolean=false,relay:String=""):LabTransport<LabFrame>(code,testing,PROTOCOL,relay=relay) {
     override fun encode(out:DataOutputStream,snapshot:LabFrame)=out.sendFrame(snapshot)
     override fun decode(src:DataInputStream)=src.readFrame()
     fun display():LabFrame? {
@@ -56,7 +56,7 @@ internal class LabLink(code:String?=null,testing:Boolean=false):LabTransport<Lab
     }
 }
 
-internal abstract class LabTransport<F:Any>(private val code:String?,private val testing:Boolean,private val protocol:Int,private val maxGuests:Int=3):Closeable {
+internal abstract class LabTransport<F:Any>(private val code:String?,private val testing:Boolean,private val protocol:Int,private val maxGuests:Int=3,private val relay:String=""):Closeable {
     @Volatile var accepting=true
     protected abstract fun encode(out:DataOutputStream,snapshot:F)
     protected abstract fun decode(src:DataInputStream):F
@@ -70,7 +70,7 @@ internal abstract class LabTransport<F:Any>(private val code:String?,private val
     @Volatile protected var previous:F?=null
     @Volatile protected var received=0L
     @Volatile private var stopped=false
-    @Volatile private var server:ServerSocket?=null
+    @Volatile private var server:RoomListener?=null
     protected val peers=ConcurrentHashMap<Int,Touch>()
     private val sockets=ConcurrentHashMap.newKeySet<Socket>()
     private val slots=Semaphore(maxGuests)
@@ -78,18 +78,14 @@ internal abstract class LabTransport<F:Any>(private val code:String?,private val
         try {
             if(host) listen() else joinRoom(checkNotNull(code))
         } catch(e:Exception) {
-            if(!stopped) error=if(host) "Wi-Fi unavailable" else "Room lost or unavailable"
+            if(!stopped) error=if(host) "Room unavailable. Check Wi-Fi or relay." else "Room lost or unavailable"
         } finally { close() }
     }
     private fun listen() {
-        val ip=if(testing) InetAddress.getByName("127.0.0.1") else
-            NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-                .sortedByDescending { it.name.startsWith("wlan") }.flatMap { it.inetAddresses.toList() }
-                .first { it is Inet4Address && it.isSiteLocalAddress }
-        val listener=ServerSocket(0,maxGuests,ip);server=listener
+        val listener=RoomListener(testing,maxGuests,relay);server=listener
         if(stopped) { listener.close();return }
-        val key=100000+SecureRandom().nextInt(900000)
-        invite="${ip.hostAddress}:${listener.localPort}/$key"
+        val key=listener.key
+        invite=listener.invite
         while(!stopped) {
             val peer=listener.accept()
             if(!accepting || !slots.tryAcquire()) {peer.close();continue}
@@ -124,17 +120,9 @@ internal abstract class LabTransport<F:Any>(private val code:String?,private val
         }
     }
     private fun joinRoom(text:String) {
-        val pieces=text.trim().split(':','/')
-        require(pieces.size==3)
-        val octets=pieces[0].split('.').map { it.toInt().also { n->require(n in 0..255) }.toByte() }
-        require(octets.size==4)
-        val ip=InetAddress.getByAddress(octets.toByteArray())
-        require(ip.isSiteLocalAddress || testing && ip.isLoopbackAddress)
-        val port=pieces[1].toInt().also { require(it in 1024..65535) }
-        val key=pieces[2].toInt().also { require(it in 100000..999999) }
-        val socket=Socket();sockets.add(socket)
+        val socket=LobbyNet.connect(text,testing);sockets.add(socket)
         if(stopped) { sockets.remove(socket);socket.close();return }
-        socket.connect(InetSocketAddress(ip,port),4000)
+        val key=text.substringAfterLast('/').toInt()
         socket.tcpNoDelay=true;socket.soTimeout=4500
         val input=DataInputStream(BufferedInputStream(socket.getInputStream()))
         val out=DataOutputStream(BufferedOutputStream(socket.getOutputStream()))

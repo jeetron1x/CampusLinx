@@ -8,8 +8,8 @@ import kotlin.math.*
 class ExpeditionTest {
     @Test fun everyMappedBuildingHasAnImplementedLaunchTarget() {
         val campus=com.campuslinx.unofficial.adventure.Campus(java.io.File("src/main/assets/iter.txt").readText())
-        val targets=Mission.entries.map { it.building }+listOf("S-Block","Futsal")
-        assertEquals(15,targets.distinct().size)
+        val targets=Mission.entries.map { it.building }+listOf("S-Block","Futsal","Basketball")
+        assertEquals(16,targets.distinct().size)
         assertEquals(campus.doors.keys.map { it.title }.toSet(),targets.toSet())
         assertEquals(Mission.entries.size,Mission.entries.map { it.wire }.distinct().size)
     }

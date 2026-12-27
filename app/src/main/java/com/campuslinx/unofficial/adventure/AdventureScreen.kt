@@ -199,7 +199,7 @@ private fun Book(j: Journal, motion: Boolean, save: (Journal) -> Unit) {
         }
         val s=spirits[selected]
         Title("${s.name}   ·   ${s.element}",CL.Aurora)
-        Note(if(selected in j.catches) "${s.lore} Wins: ${j.catches[selected]}." else "Defeat this boss near ${s.element} to reveal its story.")
+        Note(if(selected in j.catches) "${s.lore} Wins: ${j.catches[selected]}. Equipped move · ${com.campuslinx.unofficial.arena.signatures[selected]}. Fight at Spirit Arena below Central Library." else "Defeat this boss near ${s.element} to reveal its story.")
     }
     val stamps=j.rewards.filter { it.id.startsWith("visit/") }
     Panel {

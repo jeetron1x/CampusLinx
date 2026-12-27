@@ -95,8 +95,8 @@ class Campus(raw:String) {
         trees.none { abs(pos.x-it.x)<1.2f && abs(pos.y-it.y)<1.2f }
 
     // Game doorways, placed outside the wall on a walkable tile.
-    val doors=(buildings+features.filter { it.type=="pitch" && it.title=="Futsal" }).associateWith { f ->
-        if(f.title=="Futsal" && legal(f.center)) f.center else
+    val doors=(buildings+features.filter { it.type=="pitch" && it.title in listOf("Futsal","Basketball") }).associateWith { f ->
+        if(f.type=="pitch" && legal(f.center)) f.center else
         if(f.title=="Central Library") Point(104f,313f) else
         f.vertices.zipWithNext().sortedByDescending { (a,b) -> (a.v+b.v)*.5f+(a-b).length()*.5f }
             .firstNotNullOf { (a,b) ->

@@ -1,5 +1,6 @@
 package com.campuslinx.unofficial.hostel
 
+import com.campuslinx.unofficial.lobby.RoomUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -87,13 +88,7 @@ private class TrialsHud(val activity:Activity,val renderer:ArenaRenderer):View(a
             else->{clearPad();paused=true}
         }
     }
-    private fun join() {
-        val field=EditText(context).apply { hint="IP:port/code";isSingleLine=true }
-        AlertDialog.Builder(activity).setTitle("Join Hostel 1")
-            .setMessage("Trusted local Wi-Fi only. Game traffic is unencrypted.")
-            .setView(field).setNegativeButton("Cancel",null)
-            .setPositiveButton("Join") {_,_->link=TrialsLink(field.text.toString().trim()).also {it.start()} }.show()
-    }
+    private fun join() = RoomUi.join(activity,"HOSTEL_1") { link=TrialsLink(it).also { l->l.start() } }
     private fun tick(now:Long):MatchFrame {
         val elapsed=if(last>0) min(.15,(now-last)/1e9) else 0.0
         last=now
@@ -208,8 +203,8 @@ private class TrialsHud(val activity:Activity,val renderer:ArenaRenderer):View(a
         txt("SQUID GAMES",30f,76f,38f,white,true)
         val net=link
         txt(when { guest -> if(net?.me==-1) "Connecting…" else "Waiting for host"
-            net!=null -> net.invite
-            else->"Five rounds   /   Solo or 2–15 on Wi-Fi" },32f,112f,14f,white,true)
+            net!=null -> "Lobby open"
+            else->"Five rounds   /   Solo or 2–15 by QR" },32f,112f,14f,white,true)
         if(!guest) {
             button("start","Start tournament",32f,137f,164f,45f,true)
             button("practice","Practice",205f,137f,97f,45f)
@@ -218,7 +213,7 @@ private class TrialsHud(val activity:Activity,val renderer:ArenaRenderer):View(a
         if(net==null) {
             button("host","Host",182f,234f,74f)
             button("join","Join",265f,234f,74f)
-            txt("Trusted local Wi-Fi only",182f,295f,11f,dim,true)
+            txt("Scan or paste an invite",182f,295f,11f,dim,true)
         } else {
             txt("${f.players.count { it.active }} / 15    •    You are P${renderer.me+1}",195f,230f,left=true)
             button("leave","Leave room",191f,253f,126f)
@@ -411,7 +406,7 @@ private class TrialsHud(val activity:Activity,val renderer:ArenaRenderer):View(a
                     "start"->{link?.accepting=false;clearPad();world.start(Round.LIGHT,false)}
                     "practice"->{clearPad();choosing=true}
                     "cancel"->choosing=false
-                    "host"->link=TrialsLink().also { it.start() }
+                    "host" -> RoomUi.host(activity,"HOSTEL_1",{ link=TrialsLink(relay=it).also { it.start() } },{ link?.invite },{link?.accepting==true})
                     "join"->join()
                     "leave"->{link?.close();link=null;lobby()}
                     "stick"->stick=id

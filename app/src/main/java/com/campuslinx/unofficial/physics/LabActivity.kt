@@ -1,5 +1,6 @@
 package com.campuslinx.unofficial.physics
 
+import com.campuslinx.unofficial.lobby.RoomUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.*
@@ -72,17 +73,11 @@ private class LabHud(private val activity:Activity,private val gl:LabRenderer):V
         result="";demoStart=0L;message=""
     }
     private fun notice(s:String){message=s;messageUntil=System.nanoTime()+2800000000L}
-    private fun network(code:String?) {
+    private fun network(code:String?,relay:String="") {
         link?.close();reset()
-        link=LabLink(code).also {it.start()}
+        link=LabLink(code,relay=relay).also {it.start()}
     }
-    private fun join() {
-        val field=EditText(activity).apply {hint="IP:port/code";isSingleLine=true}
-        AlertDialog.Builder(activity).setTitle("Join a trusted Wi-Fi room")
-            .setMessage("Only game inputs and positions are shared. Traffic is unencrypted.")
-            .setView(field).setPositiveButton("Join"){_,_->network(field.text.toString().trim())}
-            .setNegativeButton("Cancel",null).show()
-    }
+    private fun join() = RoomUi.join(activity,"PHYSICS") { network(it) }
     private fun feedback(note:String) {
         val heavy=note in listOf("Crate broken","Knockdown","Stumble","Dropped")
         if(activity.intent.getBooleanExtra("haptic",true) && !session.demo)
@@ -160,7 +155,7 @@ private class LabHud(private val activity:Activity,private val gl:LabRenderer):V
                     key("join","Join",w-149f,5f,65f)
                 } else {
                     key("leave","Leave",w-152f,5f,64f)
-                    text(if(net.host) net.invite else if(net.me<0) "Joining…" else "Player ${net.me+1}",cx,21f,13f)
+                    text(if(net.host) "Lobby open" else if(net.me<0) "Joining…" else "Player ${net.me+1}",cx,21f,13f)
                 }
             } else {
                 key("reset","Stop",w-151f,5f,66f)
@@ -173,7 +168,7 @@ private class LabHud(private val activity:Activity,private val gl:LabRenderer):V
                 result.isNotEmpty()->"Replay complete    /    $result"
                 f.tick<f.hintTime -> f.note
                 demo -> "Input replay    /    ${min(20,f.tick/60)} s"
-                net!=null && net.host && f.things.take(4).count {it.alive}==1 -> "Waiting for a teammate on trusted Wi-Fi"
+                net!=null && net.host && f.things.take(4).count {it.alive}==1 -> "Waiting for a teammate to scan your QR"
                 carrying && b?.kind==Kind.HEAVY -> "Match your teammate’s movement"
                 carrying -> "Aim with the stick, then drop or throw"
                 b?.kind==Kind.HEAVY -> "Two players must lift together"
@@ -214,7 +209,7 @@ private class LabHud(private val activity:Activity,private val gl:LabRenderer):V
                     "dash"->controls=controls.copy(dash=controls.dash+1)
                     "demo"->reset(true)
                     "reset"->reset()
-                    "host"->network(null)
+                    "host" -> RoomUi.host(activity,"PHYSICS",{ network(null,it) },{ link?.invite })
                     "join"->join()
                     "leave"->{link?.close();link=null;reset()}
                     "exit"->activity.finish()

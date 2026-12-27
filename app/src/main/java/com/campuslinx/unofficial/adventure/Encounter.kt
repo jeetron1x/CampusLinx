@@ -79,7 +79,7 @@ internal fun Encounter(id:Int,j:Journal,today:LocalDate,motion:Boolean,haptic:Bo
         Column(Modifier.padding(16.dp).fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if(won) {
                 Text(prize,color=CL.Aurora,fontWeight=FontWeight.Bold)
-                Text(spirit.lore,color=CL.Moon)
+                Text("Collected  ·  ${com.campuslinx.unofficial.arena.signatures[id]}\nFight at Spirit Arena below Central Library.",color=CL.Moon)
                 Text("Return to campus",box.fillMaxWidth().clickable { exit() }.padding(16.dp),color=CL.Corona)
             } else {
                 Text("Break the shield with three correct answers.",color=CL.Aurora)

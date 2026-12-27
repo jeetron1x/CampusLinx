@@ -140,8 +140,8 @@ class ChroniclesTest {
     private val campus by lazy { Campus(java.io.File("src/main/assets/iter.txt").readText()) }
 
     @Test fun everyDoorHasWalkableSpawnAndDistinctRoom() {
-        assertEquals(15,campus.doors.size)
-        assertEquals(15,campus.doors.keys.map { it.title }.distinct().size)
+        assertEquals(16,campus.doors.size)
+        assertEquals(16,campus.doors.keys.map { it.title }.distinct().size)
         campus.doors.forEach { (building,door) ->
             assertTrue(building.title,campus.legal(door))
             assertEquals(building,campus.doors.minByOrNull { (it.value-door).length() }!!.key)

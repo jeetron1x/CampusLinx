@@ -1,5 +1,6 @@
 package com.campuslinx.unofficial.archive
 
+import com.campuslinx.unofficial.lobby.RoomUi
 import android.app.Activity
 import android.media.AudioAttributes
 import android.media.SoundPool
@@ -185,8 +186,9 @@ private fun ArchiveApp(game:Mission,background:Boolean,motion:Boolean,haptic:Boo
         raceAudioMemo[0]=-99f;raceAudioMemo[1]=0f;raceAudioMemo[2]=0f;raceAudioMemo[3]=0f
         cam=if(racing) 1 else if(game.thirdOnly) 2 else 0
     }
-    fun start(host:Boolean) {
-        info="Connecting…";room=LocalRoom(host,code.trim(),mission=game,express=express).also { it.start() }
+    fun lobbyId()=game.name + if(express) "_EXPRESS" else ""
+    fun start(host:Boolean,relay:String="") {
+        info="Connecting…";room=LocalRoom(host,code.trim(),mission=game,express=express,relay=relay).also { it.start() }
         mode=if(host) "host" else "connecting"
     }
     fun pause() { cameraMenu=false;dragging=false;inp=inp.copy(move=Pos(),run=false,sneak=false);paused=true }
@@ -246,7 +248,7 @@ private fun ArchiveApp(game:Mission,background:Boolean,motion:Boolean,haptic:Boo
                 info=net.error;mode="error";return@LaunchedEffect
             }
             if(mode=="host" && net!=null) {
-                if(net.invite.isNotBlank()) info=net.invite
+                if(net.invite.isNotBlank()) info="Lobby open"
                 scene=net.tick(0f,Input()) ?: scene
             }
             if(mode=="connecting" && net!=null && net.me>0) {
@@ -358,15 +360,15 @@ private fun ArchiveApp(game:Mission,background:Boolean,motion:Boolean,haptic:Boo
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Key("Play solo",true) { mode="play" }
-                            Key("Host") { start(true) }
-                            Key("Join") { mode="join" }
+                            Key("Host") { RoomUi.host(context as android.app.Activity,lobbyId(),{start(true,it)},{room?.invite},{ mode=="host" }) }
+                            Key("Join") { RoomUi.join(context as android.app.Activity,lobbyId()) { code=it;start(false) } }
                         }
-                        Txt(if(racing) "Friends   /   Select the same mode, then share the host code." else "Co-op   /   2–4 players",12,grey)
-                        Txt("Trusted local Wi-Fi only. Room traffic is unencrypted.",11,grey)
+                        Txt(if(racing) "Friends   /   Select the same mode, then share the lobby QR." else "Co-op   /   2–4 players",12,grey)
+                        Txt("Scan a QR or paste an invite.",11,grey)
                         Key("Return to campus") { exit(false) }
                     }
                     "host" -> {
-                        Txt("Share this code only with players on your Wi-Fi.")
+                        Txt("Use QR to invite players.")
                         Txt(info,18,white,true,true)
                         val team=scene.work
                         if(team==null) Txt("${scene.players.size} / 4 connected")
@@ -374,14 +376,6 @@ private fun ArchiveApp(game:Mission,background:Boolean,motion:Boolean,haptic:Boo
                         if(scene.players.size>=2 && scene.players.all { team==null || team.ready(it.id) })
                             Key("Start together",true) { mode="play" }
                         else if(team!=null) Txt("Waiting for teammates to join and ready up.",12,grey)
-                    }
-                    "join" -> {
-                        Txt("Enter the code displayed by your host.")
-                        BasicTextField(value=code,onValueChange={ v ->code=v.filter { it in "0123456789.:/" }.take(30) },
-                            textStyle=TextStyle(color=white,fontSize=17.sp,fontFamily=FontFamily.Monospace),
-                            singleLine=true,cursorBrush=SolidColor(white),
-                            modifier=Modifier.fillMaxWidth().panel().padding(14.dp).semantics { contentDescription="Room code" })
-                        Key("Connect",true) { start(false) }
                     }
                     "connecting" -> {
                         Txt(info,15)
@@ -447,7 +441,7 @@ private fun ArchiveApp(game:Mission,background:Boolean,motion:Boolean,haptic:Boo
                         Key("Credits") { credits=!credits }
                         if(credits) Txt(remember { context.assets.open("fleet/engine-credits.txt").bufferedReader().use { it.readText() } },11,grey)
                     }
-                    if(net!=null && net.invite.isNotBlank()) Txt(net.invite,13,grey,false,true)
+                    
                     Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                         if(!racing) Key("Look ${(lookScale*100).roundToInt()}%") {lookScale=if(lookScale>=1.5f) .5f else lookScale+.25f}
                         if(motion) Key("Reduced motion",reduced) {reduced=!reduced}

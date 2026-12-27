@@ -231,7 +231,7 @@ fun SettingsScreen(
                 val ctx = androidx.compose.ui.platform.LocalContext.current
                 val versionLabel = androidx.compose.runtime.remember(ctx) {
                     runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }
-                        .getOrNull()?.takeIf { it.isNotBlank() } ?: "4.0.3"
+                        .getOrNull()?.takeIf { it.isNotBlank() } ?: "4.1.0"
                 }
                 Text(
                     text = "CampusLinx $versionLabel · jeetron1x",
@@ -267,7 +267,7 @@ fun SettingsScreen(
                     text = "In Portal · real data, your ID, password and captcha are sent straight to soaportals.com over HTTPS during sign-in. " +
                         "Your password is never saved. The portal session and downloaded records are encrypted on this device. Signing out clears the portal cache. Saved class schedules are kept separately. " +
                         "A timetable photo is read on this phone and is never uploaded; only the parsed classes are saved on this phone. " +
-                        "Settings and calendar reminders stay on this phone. Optional co-op uses Firebase anonymous sign-in for nicknames, friends, parties and raids. Local multiplayer uses unencrypted connections. Only share room codes on trusted Wi-Fi.",
+                        "Settings and calendar reminders stay on this phone. Optional co-op uses Firebase anonymous sign-in for nicknames, friends, parties and raids. Local multiplayer uses unencrypted connections on trusted Wi-Fi. Internet QR matches pass game traffic only over TLS/WebSocket through the configured relay host.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = CL.SandMuted,
                 )

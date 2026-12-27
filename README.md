@@ -5,9 +5,9 @@ An unofficial native Android client for ITER (SOA University, Bhubaneswar), writ
 ## Overview
 
 - **Package ID:** `com.jeetron1x.campuslinx`
-- **Version:** `4.0.3` (`versionCode 14`)
+- **Version:** `4.1.0` (`versionCode 15`)
 - **Platform:** Android 8.0+ (`minSdk 26`, `targetSdk 35`, `compileSdk 35`)
-- **Stack:** Kotlin 2.1.21, Jetpack Compose (BOM `2025.05.01`), Material 3, Firebase Auth (anonymous) & Cloud Firestore (BOM `33.7.0`), ML Kit on-device text recognition (`16.0.1`), ZXing core (`3.5.3`), Play Services Code Scanner (`16.1.0`)
+- **Stack:** Kotlin 2.1.21, Jetpack Compose (BOM `2025.05.01`), Material 3, Firebase Auth (anonymous) & Cloud Firestore (BOM `33.7.0`), OkHttp (`4.12.0`), ML Kit on-device text recognition (`16.0.1`), ZXing core (`3.5.3`), Play Services Code Scanner (`16.1.0`)
 
 ## Features
 
@@ -18,7 +18,9 @@ An unofficial native Android client for ITER (SOA University, Bhubaneswar), writ
 - **Timetable:** Pulls class schedules automatically from the portal term picker. Also supports importing a timetable screenshot/photo via on-device ML Kit OCR (no images are uploaded).
 - **Notices & calendar:** Links to the official ITER notice board and academic calendar, with local offline reminders.
 - **Optional co-op (`coop/`, `firebase/`):** Disabled by default. When enabled, uses Firebase Anonymous Auth and Cloud Firestore for nicknames, colour slots, 8-character friend codes/QR codes, parties (up to 5 members, 10-minute invite expiry), and a weekly raid driven by 25-minute server-timestamped focus sessions (up to 4 hits per day). Portal IDs, passwords, sessions, attendance, and marks are never sent to Firebase.
-- **Local activities & Wi-Fi multiplayer:** Includes offline/LAN activities (`adventure/`, `archive/`, `court/`, `depot/`, `futsal/`, `hostel/`, `kart/`, `kitchen/`, `physics/`). LAN multiplayer connects directly over site-local IPv4 TCP with a per-room 6-digit PIN and unencrypted traffic.
+- **Spirit Arena (`arena/`):** Turn-based 1v1 duels unlocked at Lunelle's basketball court below Central Library (and from the Games list). Collected campus bosses bring their signature moves to the roster; an empty roster allows training with a borrowed fighter, while friend matches require a collected fighter on each phone. Moves are Strike (+1 energy), Ward (reduces damage, +2 energy, cooldown next turn), Pierce (-1 energy, breaks Ward), and Signature (-3 energy), with a 14-second turn clock.
+- **QR & Internet lobby relay (`lobby/`, `game-relay/`):** Unified room invitations (camera QR scan, shared QR PNG via `FileProvider`, or copied invite text) across Spirit Arena and the other multiplayer activities (`archive/`, `depot/`, `futsal/`, `hostel/`, `kart/`, `kitchen/`, `physics/`). Supports direct site-local Wi-Fi/hotspot TCP (unencrypted) and Internet rooms over TLS/WebSocket via a relay host (`campuslinx-qr-relay.jeetron1x.workers.dev` by default, configurable via `-PgameRelayHost=...`). No portal or Firebase data passes through the relay.
+- **Local activities:** Includes offline/multiplayer activities (`adventure/`, `arena/`, `archive/`, `court/`, `depot/`, `futsal/`, `hostel/`, `kart/`, `kitchen/`, `physics/`). S-Block (Overtime / Campus League) is solo or shared-device only.
 
 ## Repository Layout
 
@@ -29,8 +31,14 @@ app/src/main/java/com/campuslinx/unofficial/
   coop/         Firebase co-op repository, QR helpers, raid math
   ui/           Compose screens (Home, Attendance, Calendar, Results, Profile, Portal, Settings, Web)
   adventure/    Campus exploration, journal, weekly board view
+  arena/        Spirit Arena 1v1 duels, battle simulation, OpenGL stadium renderer
+  lobby/        QR invite payload/image handling, LAN listener, TLS/WebSocket relay client
   archive/, court/, depot/, futsal/, hostel/, kart/, kitchen/, physics/
-app/src/test/   JVM unit tests (241 tests)
+app/src/test/   JVM unit tests (251 tests)
+game-relay/
+  relay.mjs             Node.js TLS relay server (raw TCP 443)
+  test.mjs              Loopback TLS relay test suite
+  cloudflare/           Cloudflare Workers + Durable Objects WebSocket relay
 firebase/
   firestore.rules       Cloud Firestore security rules
   firebase.json         Local emulator configuration
@@ -44,10 +52,11 @@ licenses/       Font licenses (OFL)
 - **Portal traffic:** HTTPS only (`usesCleartextTraffic="false"`). In-app portal WebView restricts navigation to `soaportals.com` (and `challenges.cloudflare.com` for subframes).
 - **No stored passwords:** Only the portal session token and downloaded records are persisted inside the Keystore-backed encrypted cache. Signing out clears the portal cache and WebView cookies; locally saved timetable slots are stored separately.
 - **Co-op backend:** Enforced server-side via `firebase/firestore.rules` using server time (`request.time`), deterministic `friendships` pair IDs, bidirectional block checks, real calendar/7-day week validation, exact invite expiry matching, and immutable hits requiring a 25-minute-old session doc.
-- **LAN multiplayer:** Traffic between devices on local Wi-Fi is unencrypted TCP. Only share room codes on trusted networks.
+- **Multiplayer transport:** Direct Wi-Fi/hotspot traffic is unencrypted TCP; only share local room codes on trusted networks. Internet QR rooms pass game traffic only over TLS/WebSocket through the configured relay host (which can see game traffic and peer IP addresses).
 - **Known limitations:**
   - OTP-only portal accounts must sign in on the official portal.
   - Firebase Spark plan limits (Identity Platform 3,000 DAU, 100 new accounts/hour/IP, Firestore 50,000 reads and 20,000 writes/day) cap campus-wide scale for the optional co-op backend.
+  - The game relay is intended for private/small-scale sessions without account quotas or billing controls.
   - `isMinifyEnabled` and `isShrinkResources` are currently `false` in `app/build.gradle.kts` to avoid stripping reflection-heavy Compose/Firebase/ML Kit/OpenGL classes without dedicated keep rules and device QA.
 
 ## Build From Source
@@ -86,11 +95,17 @@ gradle assembleRelease
 cd firebase
 npm ci
 npm test
+
+# Node.js TLS game relay loopback test (requires OpenSSL)
+cd game-relay
+node test.mjs
 ```
+
+Pass `-PgameRelayHost=play.example.org` (bare hostname, no scheme or path) to override the default Internet QR relay host at build time, or pass an empty value to prompt for one in the app.
 
 ## Installing Releases
 
-Download `CampusLinx-4.0.3.apk` and `CampusLinx-4.0.3.apk.sha256` from the Releases page and verify the checksum before installing.
+Download `CampusLinx-4.1.0.apk` and `CampusLinx-4.1.0.apk.sha256` from the Releases page and verify the checksum before installing.
 
 ## Third-Party Credits & Licenses
 

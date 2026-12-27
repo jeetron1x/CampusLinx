@@ -1,5 +1,6 @@
 package com.campuslinx.unofficial.depot
 
+import com.campuslinx.unofficial.lobby.RoomUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -84,13 +85,7 @@ private class DepotHud(val activity:Activity,val renderer:DepotRenderer):View(ac
         if(renderer.frame?.mode==Mode.LOBBY)activity.finish()
         else {releaseControls();paused=!paused}
     }
-    private fun join() {
-        val field=EditText(context).apply { hint="IP:port/code";isSingleLine=true }
-        AlertDialog.Builder(activity).setTitle("Join Last Train")
-            .setMessage("Trusted local Wi-Fi only. Game traffic is unencrypted.")
-            .setView(field).setNegativeButton("Cancel",null)
-            .setPositiveButton("Join") {_,_->link=DepotLink(field.text.toString().trim()).also { it.start() }}.show()
-    }
+    private fun join() = RoomUi.join(activity,"LAST_TRAIN") { link=DepotLink(it).also { l->l.start() } }
     private fun start() {
         yaw=0f;pitch=0f;releaseControls()
         link?.accepting=false;world.reset(true);paused=false
@@ -180,7 +175,7 @@ private class DepotHud(val activity:Activity,val renderer:DepotRenderer):View(ac
             button("host","Host",198f,197f,80f,48f)
             button("join","Join",287f,197f,80f,48f)
         } else {
-            txt(if(guest)"Waiting for host" else room.invite,36f,165f,14f,amber,true)
+            txt(if(guest)"Waiting for host" else "Lobby open",36f,165f,14f,amber,true)
             txt("P${renderer.me+1}     /     ${f.crew.count {it.active}} of 4 players",36f,193f,13f,dim,true)
             if(!guest)button("start","Depart",36f,218f,153f,45f,true)
             button("leave","Leave",198f,218f,95f,45f)
@@ -321,7 +316,7 @@ private class DepotHud(val activity:Activity,val renderer:DepotRenderer):View(ac
                     "resume"->paused=false
                     "leave"->{link?.close();link=null;lobby()}
                     "lobby"->lobby()
-                    "host"->link=DepotLink().also {it.start()}
+                    "host" -> RoomUi.host(activity,"LAST_TRAIN",{ link=DepotLink(relay=it).also {it.start()} },{ link?.invite },{link?.accepting==true})
                     "join"->join()
                     "audio"->audio=!audio
                     "calm"->renderer.reduced=!renderer.reduced

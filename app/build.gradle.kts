@@ -27,8 +27,11 @@ android {
         applicationId = "com.jeetron1x.campuslinx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "4.0.3"
+        versionCode = 15
+        versionName = "4.1.0"
+        val relay = providers.gradleProperty("gameRelayHost").orElse("campuslinx-qr-relay.jeetron1x.workers.dev").get().trim().lowercase()
+        require(relay.isEmpty() || relay.matches(Regex("[a-z0-9.-]{1,253}"))) { "Use a bare game relay hostname" }
+        resValue("string", "default_game_relay", relay)
     }
 
     signingConfigs {
@@ -84,6 +87,7 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.zxing:core:3.5.3")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     testImplementation("junit:junit:4.13.2")
     // real org.json for JVM unit tests (android.jar only has stubs).

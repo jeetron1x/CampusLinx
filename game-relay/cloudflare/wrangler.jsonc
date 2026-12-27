@@ -1,0 +1,13 @@
+{
+  "name": "campuslinx-qr-relay",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "durable_objects": { "bindings": [ { "name": "LOBBIES", "class_name": "GameLobby" } ] },
+  "migrations": [ { "tag": "v1", "new_sqlite_classes": [ "GameLobby" ] } ],
+  "ratelimits": [
+    { "name": "CONNECTS", "namespace_id": "82341625", "simple": { "limit": 180, "period": 60 } }
+  ]
+}

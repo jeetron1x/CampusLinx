@@ -1,5 +1,6 @@
 package com.campuslinx.unofficial.futsal
 
+import com.campuslinx.unofficial.lobby.RoomUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
@@ -110,17 +111,12 @@ private class MatchOverlay(val activity:FutsalActivity,val renderer:PitchRendere
         room?.state=game
         screen=Screen.PLAY;previous=0
     }
-    private fun connect(code:String?) {
+    private fun connect(code:String?,relay:String="") {
         guest=code!=null
-        room=FutsalRoom(!guest,code.orEmpty()).also { it.start() }
+        room=FutsalRoom(!guest,code.orEmpty(),relay=relay).also { it.start() }
         screen=Screen.CONNECT
     }
-    private fun join() {
-        val field=EditText(context).apply { hint="IP:port/code";isSingleLine=true;maxLines=1 }
-        AlertDialog.Builder(activity).setTitle("Join teammate on Wi-Fi").setView(field)
-            .setPositiveButton("Join") { _,_->connect(field.text.toString().trim()) }
-            .setNegativeButton("Cancel",null).show()
-    }
+    private fun join() = RoomUi.join(activity,"FOOTBALL") { connect(it) }
     private fun advance(dt:Float) {
         val link=room
         if(link!=null && link.error.isNotBlank()) {
@@ -196,7 +192,7 @@ private class MatchOverlay(val activity:FutsalActivity,val renderer:PitchRendere
         btn("solo","Play solo",x,263f,105f,46f,true)
         btn("host","Host",x+114f,263f,75f,46f)
         btn("join","Join",x+198f,263f,75f,46f)
-        label("Co-op with a friend on trusted Wi-Fi",x,333f,12f,dim,false,true)
+        label("Team up with a lobby QR",x,333f,12f,dim,false,true)
         btn("back","Exit",w-82f,16f,62f)
     }
     private fun Canvas.match() {
@@ -276,8 +272,8 @@ private class MatchOverlay(val activity:FutsalActivity,val renderer:PitchRendere
                 when(screen) {
                     Screen.CONNECT -> {
                         label(if(guest) "Joining" else "Team up",x,91f,24f)
-                        label(if(guest) "Waiting for host" else room?.invite.orEmpty(),x,141f,18f)
-                        label("Trusted Wi-Fi only   /   Unencrypted game traffic",x,181f,12f,dim)
+                        label(if(guest) "Waiting for host" else "Lobby open",x,141f,18f)
+                        label("Share the lobby QR with a teammate",x,181f,12f,dim)
                         if(!guest && room?.connected==true) btn("start","Start together",x-139,228f,147f,on=true)
                         else label(if(guest) "Connecting…" else "Waiting for teammate",x-65,248f)
                         btn("menu","Cancel",x+21,228f,118f)
@@ -324,7 +320,7 @@ private class MatchOverlay(val activity:FutsalActivity,val renderer:PitchRendere
                         game=Match(count,hero)
                     }
                     "solo","start"->start()
-                    "host"->connect(null)
+                    "host" -> RoomUi.host(activity,"FOOTBALL",{ connect(null,it) },{ room?.invite },{screen==Screen.CONNECT})
                     "join"->join()
                     "menu"->leave()
                     "pause"->interrupt()

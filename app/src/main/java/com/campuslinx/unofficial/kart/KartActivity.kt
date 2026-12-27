@@ -1,5 +1,6 @@
 package com.campuslinx.unofficial.kart
 
+import com.campuslinx.unofficial.lobby.RoomUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -83,13 +84,7 @@ private class KartHud(val activity:Activity,val renderer:KartRenderer,val tracks
         if(renderer.frame?.mode==RaceMode.PIT)activity.finish()
         else {clearPad();paused=!paused}
     }
-    private fun join(){
-        val field=EditText(context).apply {hint="IP:port/code";isSingleLine=true}
-        AlertDialog.Builder(activity).setTitle("Join Slipstream")
-            .setMessage("Trusted local Wi-Fi only. Game traffic is unencrypted.")
-            .setView(field).setNegativeButton("Cancel",null)
-            .setPositiveButton("Join") {_,_->link=RallyLink(field.text.toString().trim()).also {it.start()}}.show()
-    }
+    private fun join() = RoomUi.join(activity,"SLIPSTREAM") { link=RallyLink(it).also { l->l.start() } }
     private fun tick(now:Long):Grid {
         val elapsed=if(last>0)min(.12,(now-last)/1e9) else 0.0
         last=now
@@ -176,11 +171,11 @@ private class KartHud(val activity:Activity,val renderer:KartRenderer,val tracks
             button("start","Solo race",30f,263f,121f,49f,true)
             button("host","Host",159f,263f,75f,49f)
             button("join","Join",242f,263f,75f,49f)
-            txt("1–4 players    /    Local Wi-Fi",32f,333f,11f,white,true)
+            txt("1–4 players    /    QR lobby",32f,333f,11f,white,true)
         }else {
             if(!guest)button("start","Start race",30f,262f,121f,48f,true)
             button("leave","Leave",160f,262f,95f,48f)
-            txt("${f.cars.count {it.human}} / 4      ${if(guest)"Waiting for host" else room.invite}",32f,332f,12f,white,true)
+            txt("${f.cars.count {it.human}} / 4      ${if(guest)"Waiting for host" else "Lobby open"}",32f,332f,12f,white,true)
         }
         button("audio",if(audio)"Sound" else "Muted",w-179,15f,81f)
         button("exit","Exit",w-89,15f,65f)
@@ -294,7 +289,7 @@ private class KartHud(val activity:Activity,val renderer:KartRenderer,val tracks
                         clearPad();link?.accepting=false;world.cars[0].body=body
                         world.start();paused=false
                     }
-                    "host"->link=RallyLink().also {it.start()}
+                    "host" -> RoomUi.host(activity,"SLIPSTREAM",{ link=RallyLink(relay=it).also {it.start()} },{ link?.invite },{link?.accepting==true})
                     "join"->join()
                     "leave"->{link?.close();link=null;pit()}
                     "map+","map-"->world.track=(world.track+if(key=="map+")1 else -1).mod(courses.size)

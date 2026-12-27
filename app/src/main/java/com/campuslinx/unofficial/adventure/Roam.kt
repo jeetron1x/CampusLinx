@@ -109,11 +109,13 @@ internal fun Roam(j:Journal, today:LocalDate, motion:Boolean, haptic:Boolean, tr
     ) { result ->
         if(result.resultCode==android.app.Activity.RESULT_OK) save(j.missionClear(Mission.KITCHEN))
     }
-    fun gameTitle(title:String)=if(title=="Futsal") "Football" else if(title=="S-Block") "Campus League" else Mission.entries.find { it.building==title }?.title
+    fun gameTitle(title:String)=if(title=="Basketball") "Spirit Arena" else if(title=="Futsal") "Football" else if(title=="S-Block") "Campus League" else Mission.entries.find { it.building==title }?.title
     fun play(title:String) {
         fun intentFor(activity:Class<*>)=android.content.Intent(context,activity)
             .putExtra("motion",motion).putExtra("haptic",haptic).putExtra("trial",trial)
-        if(title=="Futsal") launchFutsal.launch(intentFor(com.campuslinx.unofficial.futsal.FutsalActivity::class.java))
+        if(title=="Basketball") context.startActivity(intentFor(com.campuslinx.unofficial.arena.RingActivity::class.java)
+            .putExtra("fighters",j.catches.filterValues {it>0}.keys.toIntArray()))
+        else if(title=="Futsal") launchFutsal.launch(intentFor(com.campuslinx.unofficial.futsal.FutsalActivity::class.java))
         else if(title=="S-Block") launchCourt.launch(intentFor(com.campuslinx.unofficial.court.CourtActivity::class.java))
         else if(title==Mission.FORT.building) launchArchive.launch(intentFor(com.campuslinx.unofficial.kart.KartActivity::class.java))
         else if(title==Mission.RESCUE.building) launchArchive.launch(intentFor(com.campuslinx.unofficial.depot.DepotActivity::class.java))
@@ -209,7 +211,7 @@ internal fun Roam(j:Journal, today:LocalDate, motion:Boolean, haptic:Boolean, tr
                 Text("Physics Lab",color=Color.White,fontSize=18.sp,fontWeight=FontWeight.Bold)
                 Label("TEST ROOM  /  1–4",Color.LightGray,11)
             }
-            for(title in listOf("Futsal")+Mission.entries.map { it.building }+"S-Block") {
+            for(title in listOf("Basketball","Futsal")+Mission.entries.map { it.building }+"S-Block") {
                 val sport=title=="S-Block"
                 val clear=when(title) {
                     "Futsal" -> j.earned("futsal/clear")
@@ -222,9 +224,9 @@ internal fun Roam(j:Journal, today:LocalDate, motion:Boolean, haptic:Boolean, tr
                     verticalArrangement=Arrangement.spacedBy(5.dp)) {
                     // Kitchen Chaos is the one game being rebuilt in full; everything else is still
                     // the earlier prototype, so say so on the card.
-                    Label((if(title=="Cafeteria" || title==Mission.NIGHT.building || title==Mission.RESCUE.building || title==Mission.FORT.building) "" else "PROTOTYPE   /   ")+title.uppercase()+if(clear) "   /   CLEARED" else "",Color.LightGray,11)
+                    Label((if(title=="Basketball" || title=="Cafeteria" || title==Mission.NIGHT.building || title==Mission.RESCUE.building || title==Mission.FORT.building) "" else "PROTOTYPE   /   ")+title.uppercase()+if(clear) "   /   CLEARED" else "",Color.LightGray,11)
                     Text(gameTitle(title)!!,color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    Text(if(title=="Futsal") "3v3 or 5v5  ·  Solo or Wi-Fi co-op" else if(sport) "Overtime  ·  Solo or shared phone" else "Solo or 2–4 on local Wi-Fi",
+                    Text(if(title=="Basketball") "Lunelle’s court  ·  1v1  ·  ${j.catches.size} / 8 collected" else if(title=="Futsal") "3v3 or 5v5  ·  Solo or co-op" else if(sport) "Overtime  ·  Solo or shared phone" else "Solo or QR lobby",
                         color=Color.LightGray,fontSize=13.sp)
                 }
             }
@@ -402,6 +404,8 @@ internal fun Roam(j:Journal, today:LocalDate, motion:Boolean, haptic:Boolean, tr
                 }
             }
             val anchor=when {
+                f.title=="Basketball" && middle.x in 0f..w && middle.y in h*.2f..h*.70f ->
+                    Offset(middle.x.coerceIn(56*density,w-56*density),middle.y+35*density)
                 free(middle) -> middle
                 playable && middle.x in 0f..w && middle.y in 0f..h ->
                     listOf(Offset(20f,6f),Offset(-20f,-6f),Offset(0f,-17f),Offset(0f,17f))
@@ -417,7 +421,7 @@ internal fun Roam(j:Journal, today:LocalDate, motion:Boolean, haptic:Boolean, tr
                     .width(106.dp),contentAlignment=Alignment.Center) {
                     val tap=if(f in map.doors) Modifier.clickable(onClickLabel="Play ${gameTitle(f.title)}") { openGame(f) } else Modifier
                     Box(Modifier.background(Color(0xd9123033),gameShape).then(tap).padding(horizontal=5.dp,vertical=2.dp)) {
-                        Label(f.title,paper,10)
+                        Label(if(f.title=="Basketball") "Spirit Arena" else f.title,paper,10)
                     }
                 }
             }

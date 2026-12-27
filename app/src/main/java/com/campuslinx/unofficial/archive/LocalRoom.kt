@@ -2,6 +2,7 @@ package com.campuslinx.unofficial.archive
 
 import java.io.*
 import java.net.*
+import com.campuslinx.unofficial.lobby.*
 import java.security.SecureRandom
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -110,7 +111,7 @@ private class Peer {
 // Opt-in game traffic only. No portal data, Firebase credentials or player names.
 // TCP transports only transient input and world snapshots on a trusted local network.
 internal class LocalRoom(private val host:Boolean,private val address:String="",private val test:Boolean=false,
-                         private val mission:Mission=Mission.ARCHIVE,private val express:Boolean=false):Closeable {
+                         private val mission:Mission=Mission.ARCHIVE,private val express:Boolean=false,private val relay:String=""):Closeable {
     // Keep the original Archive format. Each additional game has its own handshake.
     // After Hours 2.0 (steered cars + Race statistics) bumps its own protocol so old and new builds refuse each other cleanly.
     private val protocol=0x434C0000+mission.wire+if(express) 0x0300 else if(mission==Mission.RACE) 0x0100
@@ -121,7 +122,7 @@ internal class LocalRoom(private val host:Boolean,private val address:String="",
     val connectedGuests get()=synchronized(peers) { peers.size }
     private val sockets=ConcurrentHashMap.newKeySet<Socket>()
     private val slots=Semaphore(3)
-    @Volatile private var server:ServerSocket?=null
+    @Volatile private var server:RoomListener?=null
     @Volatile var invite=""
     @Volatile var error=""
     @Volatile var me=if(host)0 else -1
@@ -134,22 +135,17 @@ internal class LocalRoom(private val host:Boolean,private val address:String="",
             try {
                 if(host) listen() else connect()
             } catch (_:Exception) {
-                if(!stopped.get()) error=if(host) "Use the same Wi-Fi network or hotspot."
+                if(!stopped.get()) error=if(host) "Check Wi-Fi or the relay server."
                     else if(me>0) "Lost connection to the host. Rejoin if the room is still open."
-                    else "Room unavailable. Check the code and Wi-Fi."
+                    else "Room unavailable. Scan a fresh invite."
             }
         }
     }
     private fun listen() {
-        val ip=if(test) InetAddress.getByName("127.0.0.1") else
-            NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-                .sortedByDescending { it.name.startsWith("wlan") }.flatMap { it.inetAddresses.toList() }
-                .first { it is Inet4Address && it.isSiteLocalAddress }
-        val listener=ServerSocket(0,3,ip)
-        server=listener
+        val listener=RoomListener(test,3,relay);server=listener
         if(stopped.get()) { listener.close();return }
-        val key=100000+SecureRandom().nextInt(900000)
-        invite="${ip.hostAddress}:${listener.localPort}/$key"
+        val key=listener.key
+        invite=listener.invite
         while(!stopped.get()) {
             val socket=listener.accept()
             if(!slots.tryAcquire()) { socket.close();continue }
@@ -189,20 +185,10 @@ internal class LocalRoom(private val host:Boolean,private val address:String="",
         }
     }
     private fun connect() {
-        val pieces=address.trim().split(':','/')
-        require(pieces.size==3)
-        val bytes=pieces[0].split('.').map { it.toInt().also { n->require(n in 0..255) }.toByte() }
-        require(bytes.size==4)
-        val ip=InetAddress.getByAddress(bytes.toByteArray())
-        require(ip.isSiteLocalAddress || (test && ip.isLoopbackAddress))
-        val port=pieces[1].toInt()
-        require(port in 1024..65535)
-        val key=pieces[2].toInt()
-        require(key in 100000..999999)
-        Socket().use { socket ->
+        LobbyNet.connect(address,test).use { socket ->
+            val key=address.substringAfterLast('/').toInt()
             sockets.add(socket)
             if(stopped.get()) return
-            socket.connect(InetSocketAddress(ip,port),3500)
             socket.soTimeout=5000;socket.tcpNoDelay=true
             val src=DataInputStream(socket.getInputStream())
             val out=DataOutputStream(BufferedOutputStream(socket.getOutputStream()))

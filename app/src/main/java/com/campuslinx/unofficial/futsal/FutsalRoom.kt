@@ -2,11 +2,11 @@ package com.campuslinx.unofficial.futsal
 
 import java.io.*
 import java.net.*
-import java.security.SecureRandom
+import com.campuslinx.unofficial.lobby.*
 import kotlin.concurrent.thread
 
-// A single teammate on trusted Wi-Fi. Only the host simulates collisions and awards goals.
-internal class FutsalRoom(val hosting:Boolean,private val code:String="",private val loopback:Boolean=false):Closeable {
+// A single teammate on trusted Wi-Fi or relay. Only the host simulates collisions and awards goals.
+internal class FutsalRoom(val hosting:Boolean,private val code:String="",private val loopback:Boolean=false,private val relay:String=""):Closeable {
     @Volatile var invite=""
     @Volatile var error=""
     @Volatile var connected=false
@@ -14,7 +14,7 @@ internal class FutsalRoom(val hosting:Boolean,private val code:String="",private
     @Volatile var input=Pad()
     @Volatile private var closed=false
     @Volatile private var peer:Socket?=null
-    @Volatile private var server:ServerSocket?=null
+    @Volatile private var server:RoomListener?=null
     private val protocol=0x46555401
     fun start()=thread(isDaemon=true,name="Futsal Wi-Fi") {
         try {
@@ -22,14 +22,10 @@ internal class FutsalRoom(val hosting:Boolean,private val code:String="",private
             val src:DataInputStream
             val out:DataOutputStream
             if(hosting) {
-                val ip=if(loopback) InetAddress.getByName("127.0.0.1") else
-                    NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback }
-                        .sortedByDescending { it.name.startsWith("wlan") }.flatMap { it.inetAddresses.toList() }
-                        .first { it is Inet4Address && it.isSiteLocalAddress }
-                key=100000+SecureRandom().nextInt(900000)
-                val listener=ServerSocket(0,2,ip);server=listener
+                val listener=RoomListener(loopback,2,relay);server=listener
                 if(closed) { listener.close();return@thread }
-                invite="${ip.hostAddress}:${listener.localPort}/$key"
+                key=listener.key
+                invite=listener.invite
                 var accepted:Socket?=null
                 var inStream:DataInputStream?=null
                 var outStream:DataOutputStream?=null
@@ -53,17 +49,9 @@ internal class FutsalRoom(val hosting:Boolean,private val code:String="",private
                 if(closed || accepted==null) return@thread
                 peer=accepted;src=checkNotNull(inStream);out=checkNotNull(outStream)
             } else {
-                val pieces=code.trim().split(':','/')
-                require(pieces.size==3)
-                val octets=pieces[0].split('.').map { it.toInt().also { n->require(n in 0..255) }.toByte() }
-                require(octets.size==4)
-                val address=InetAddress.getByAddress(octets.toByteArray())
-                require(address.isSiteLocalAddress || loopback && address.isLoopbackAddress)
-                val port=pieces[1].toInt().also { require(it in 1024..65535) }
-                key=pieces[2].toInt().also { require(it in 100000..999999) }
-                val socket=Socket();peer=socket
+                val socket=LobbyNet.connect(code,loopback);peer=socket
                 if(closed) { socket.close();return@thread }
-                socket.connect(InetSocketAddress(address,port),4000)
+                key=code.substringAfterLast('/').toInt()
                 socket.soTimeout=5000;socket.tcpNoDelay=true
                 src=DataInputStream(BufferedInputStream(socket.getInputStream()))
                 out=DataOutputStream(BufferedOutputStream(socket.getOutputStream()))
@@ -86,7 +74,7 @@ internal class FutsalRoom(val hosting:Boolean,private val code:String="",private
                 }
             }
         } catch(e:Exception) {
-            if(!closed && state?.end!=true) error=if(connected) "Teammate disconnected" else "Check Wi-Fi and room code"
+            if(!closed && state?.end!=true) error=if(connected) "Teammate disconnected" else "Check connection and scan again"
         } finally { connected=false;close() }
     }
     private fun DataInputStream.unit()=readFloat().also { require(it in -1f..1f) }

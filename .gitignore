@@ -21,10 +21,12 @@ pass.txt
 keypass.txt
 .env
 
-# Firebase local files
+# Firebase and relay local files
 firebase/.firebaserc
 firebase/node_modules/
 firebase/*.log
+.wrangler/
+**/.wrangler/
 node_modules/
 
 # IDE and OS

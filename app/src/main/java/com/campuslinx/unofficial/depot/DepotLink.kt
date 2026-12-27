@@ -3,7 +3,7 @@ package com.campuslinx.unofficial.depot
 import com.campuslinx.unofficial.physics.LabTransport
 import java.io.*
 
-internal class DepotLink(code:String?=null,test:Boolean=false):LabTransport<TrainFrame>(code,test,0x44540701) {
+internal class DepotLink(code:String?=null,test:Boolean=false,relay:String=""):LabTransport<TrainFrame>(code,test,0x44540701,relay=relay) {
     override fun encode(out:DataOutputStream,snapshot:TrainFrame)=with(out) {
         with(snapshot) {
             writeInt(mode.ordinal);writeBoolean(rail);writeFloat(time)

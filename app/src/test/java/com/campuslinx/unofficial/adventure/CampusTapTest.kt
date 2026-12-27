@@ -7,7 +7,8 @@ import kotlin.math.min
 class CampusTapTest {
     private val campus=Campus(java.io.File("src/main/assets/iter.txt").readText())
     @Test fun everyGameHasAVisibleTapTargetInWorldAndOverview() {
-        assertEquals(15,campus.doors.size)
+        assertEquals(16,campus.doors.size)
+        assertTrue(campus.doors.keys.any {it.title=="Basketball"})
         for((f,marker) in campus.doors) {
             assertSame(f.title,f,campus.gameAt(marker.u,marker.v-3f))
             val center=f.center

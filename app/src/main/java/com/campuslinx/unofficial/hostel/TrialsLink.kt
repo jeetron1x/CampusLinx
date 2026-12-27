@@ -3,7 +3,7 @@ package com.campuslinx.unofficial.hostel
 import com.campuslinx.unofficial.physics.LabTransport
 import java.io.*
 
-internal class TrialsLink(code:String?=null,test:Boolean=false):LabTransport<MatchFrame>(code,test,0x4853020c,MAX_PLAYERS-1) {
+internal class TrialsLink(code:String?=null,test:Boolean=false,relay:String=""):LabTransport<MatchFrame>(code,test,0x4853020c,MAX_PLAYERS-1,relay=relay) {
     override fun encode(out:DataOutputStream,snapshot:MatchFrame)=with(out) {
         with(snapshot) {
             writeInt(mode.ordinal);writeInt(game.ordinal);writeFloat(t);writeFloat(countdown);writeBoolean(practice)

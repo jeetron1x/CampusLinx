@@ -1,5 +1,6 @@
 package com.campuslinx.unofficial.kitchen
 
+import com.campuslinx.unofficial.lobby.RoomUi
 import android.app.Activity
 import android.app.AlertDialog
 import android.graphics.*
@@ -113,20 +114,14 @@ private class KitchenHud(private val activity:Activity,private val gl:KitchenRen
         session.reset(players);last=0L;stamp=0;stick=-1;controls=KitchenInput()
         sentResult=false;endPlayed=false;mommyAwake=false;notice=""
     }
-    private fun network(code:String?) {
+    private fun network(code:String?,relay:String="") {
         link?.close();reset(1)
-        val l=KitchenLink(code)
+        val l=KitchenLink(code,relay=relay)
         link=l;l.start()
         // Both ends run a four-slot world so guests can take any free slot; absent chefs are parked.
         session.reset(MAX_PLAYERS)
     }
-    private fun join() {
-        val field=EditText(activity).apply { hint="IP:port/key";isSingleLine=true }
-        AlertDialog.Builder(activity).setTitle("Join a trusted Wi-Fi room")
-            .setMessage("Type the invite shown on the host phone. Only game inputs and positions are shared. Traffic is unencrypted.")
-            .setView(field).setPositiveButton("Join") { _,_->network(field.text.toString().trim()) }
-            .setNegativeButton("Cancel",null).show()
-    }
+    private fun join() = RoomUi.join(activity,"KITCHEN") { network(it) }
 
     /** Sound + haptic for each gameplay signal. The kitchen brief: ticks and rings, heavier buzzes for
      *  burns, refusals, stumbles and Mommy. */
@@ -314,8 +309,8 @@ private class KitchenHud(private val activity:Activity,private val gl:KitchenRen
             } else {
                 key("leave","Leave",w-140f,5f,68f)
                 val label=when {
-                    net.host && net.guestCount==0 -> "Hosting — waiting for players  ·  ${net.invite}"
-                    net.host -> "Hosting ${net.guestCount+1}/4  ·  ${net.invite}"
+                    net.host && net.guestCount==0 -> "Hosting — waiting for players"
+                    net.host -> "Hosting ${net.guestCount+1}/4"
                     net.me<0 -> "Joining…"
                     else -> "Player ${net.me+1} of ${MAX_PLAYERS}"
                 }
@@ -476,7 +471,7 @@ private class KitchenHud(private val activity:Activity,private val gl:KitchenRen
                     "action" -> if(frame?.roundOver!=true) { controls=controls.copy(action=controls.action+1);sfx(sTick,.25f,1.6f) }
                     "dash" -> if(frame?.roundOver!=true) controls=controls.copy(dash=controls.dash+1)
                     "exit","exit2" -> activity.finish()
-                    "host" -> network(null)
+                    "host" -> RoomUi.host(activity,"KITCHEN",{ network(null,it) },{ link?.invite })
                     "join" -> join()
                     "leave" -> { link?.close();link=null;reset(1) }
                     "again" -> restart()
